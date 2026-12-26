@@ -1,0 +1,50 @@
+name: ai-advisory-portal
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env first}
+      APP_DB_USER: ${POSTGRES_USER:-portal}
+      APP_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_NAME: ${POSTGRES_DB:-portal}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP, because the server also accepts socket connections during first-time setup.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-portal} -d ${POSTGRES_DB:-portal}"]
+      interval: 5s
+      retries: 20
+
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      STORAGE_DIR: /srv/storage/documents
+    volumes:
+      - documents:/srv/storage/documents
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      retries: 12
+      start_period: 20s
+
+  frontend:
+    build: ./frontend
+    environment:
+      NUXT_API_BASE: http://backend:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db-data:
+  documents:

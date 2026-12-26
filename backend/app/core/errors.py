@@ -1,0 +1,52 @@
+"""One error shape for the whole API: {"error": {"code", "message", "request_id"}}."""
+
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+log = logging.getLogger("app.error")
+
+
+class AppError(Exception):
+    """An expected failure whose message is safe to show to the user."""
+
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+def _response(request: Request, status: int, code: str, message: str) -> JSONResponse:
+    request_id = getattr(request.state, "request_id", None)
+    body = {"error": {"code": code, "message": message, "request_id": request_id}}
+    return JSONResponse(body, status_code=status)
+
+
+def install_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(AppError)
+    def app_error(request: Request, exc: AppError):
+        return _response(request, exc.status, exc.code, exc.message)
+
+    @app.exception_handler(StarletteHTTPException)
+    def http_error(request: Request, exc: StarletteHTTPException):
+        return _response(request, exc.status_code, "http_error", str(exc.detail))
+
+    @app.exception_handler(RequestValidationError)
+    def validation_error(request: Request, exc: RequestValidationError):
+        # FastAPI's default response repeats the submitted values, which could
+        # include a password. Name only the fields.
+        fields = sorted({".".join(str(p) for p in e["loc"][1:]) or "body" for e in exc.errors()})
+        return _response(request, 422, "invalid_request", "Check these fields: " + ", ".join(fields))
+
+    @app.exception_handler(OperationalError)
+    def database_error(request: Request, exc: OperationalError):
+        log.error("database unavailable", extra={"error_type": type(exc.orig).__name__})
+        return _response(request, 503, "database_unavailable", "The service is temporarily unavailable.")
+
+    @app.exception_handler(Exception)
+    def unexpected_error(request: Request, exc: Exception):
+        log.exception("unhandled error")
+        return _response(request, 500, "internal_error", "Something went wrong. Quote the request ID.")

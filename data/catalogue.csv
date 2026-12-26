@@ -1,0 +1,19 @@
+﻿ID,Name,Category,Use case,Setting,Payload (kg),Runtime (h),Lift,Languages,Price (RM),Lead time (wks)
+P01,CarryBot M3,Delivery robot,Medicine and specimen delivery in hospitals with locked drawers,Indoor,30,10.0,Yes,BM/EN,80k–120k,6
+P02,CarryBot L6,Delivery robot,Heavy linen and supplies transport across floors,Indoor,150,8.0,Yes,BM/EN,150k–220k,10
+P03,TrayRunner S,Delivery robot,Food tray delivery in canteens and restaurants,Indoor,20,12.0,No,BM/EN/ZH,35k–50k,3
+P04,GuideMate T2,Reception robot,Visitor greeting and wayfinding in lobbies,Indoor,0,8.0,No,BM/EN/ZH/TA,45k–65k,4
+P05,InfoPillar K1,AI kiosk,Self-service Q&A kiosk for public counters,Indoor,0,24.0,No,BM/EN/ZH/TA,25k–40k,4
+P06,AvatarDesk A1,AI kiosk,Animated avatar assistant for front desks and call-centre overflow,Indoor,0,24.0,No,BM/EN,40k–60k,6
+P07,PatrolSense O5,Security robot,Outdoor perimeter patrol with thermal camera,Outdoor,0,6.0,No,EN,250k–350k,12
+P08,PatrolSense I3,Security robot,Indoor night patrol and anomaly alerts,Indoor,0,10.0,Yes,EN,120k–160k,8
+P09,SubstaScan R2,Inspection robot,Substation and plant room inspection (thermal and gauge reading),Outdoor,0,5.0,No,EN,300k–450k,16
+P10,CleanSweep C4,Cleaning robot,Floor scrubbing for large halls and terminals,Indoor,0,4.0,No,BM/EN,60k–90k,4
+P11,CleanSweep C1,Cleaning robot,Vacuuming for offices and corridors,Indoor,0,3.0,Yes,BM/EN,25k–35k,2
+P12,UVShield D1,Disinfection robot,UV-C disinfection of wards and rooms,Indoor,0,3.0,Yes,EN,90k–130k,6
+P13,VisionEye Analytics,Software,CCTV video analytics for crowd counting and safety alerts,Indoor/Outdoor,0,24.0,No,EN,20k–60k per site,3
+P14,QueueFlow Q2,Software,Digital queue and appointment management with SMS alerts,Indoor,0,24.0,No,BM/EN,15k–30k per site,2
+P15,DocuMind,Software,Document OCR and search for scanned government records,Cloud/On-premise,0,24.0,No,BM/EN,50k–120k,8
+P16,TeleLink V1,Telepresence robot,Remote officer presence and video consultation,Indoor,0,8.0,No,BM/EN,30k–45k,3
+P17,FieldDrone X4,Drone,Aerial survey and inspection of land and structures,Outdoor,2,0.7,No,EN,70k–110k,6
+P18,EduBot Junior,Education robot,STEM and coding lessons for schools and TVET centres,Indoor,0,5.0,No,BM/EN,8k–15k,2

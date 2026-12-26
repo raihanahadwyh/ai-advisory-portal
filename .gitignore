@@ -1,0 +1,25 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Official documents and anything derived from them: all rights reserved, never commit
+data/documents/*
+!data/documents/README.md
+data/index/
+storage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+.nuxt/
+.output/
+
+.DS_Store
+*.log

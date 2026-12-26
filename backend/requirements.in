@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-multipart
+pydantic
+pydantic-settings
+sqlalchemy
+psycopg[binary]
+alembic
+pgvector
+argon2-cffi
+pyjwt
+pypdfium2
+pillow

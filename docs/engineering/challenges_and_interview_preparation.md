@@ -1,0 +1,430 @@
+# Engineering Challenges and Interview Preparation
+
+**Last updated:** 26 December 2026, after the foundation session.
+**Update rule:** add an entry the same day something happens. Review everything before submission.
+
+## How to use this honestly
+
+An AI coding assistant wrote the code and ran the investigations below. The brief allows that. In an interview, say so, and then show that you understand the work.
+
+- **"We"** in the spoken answers means you and the assistant. Change it to **"I"** only for something you did yourself.
+- Before using an entry, open the file it names, run its test and explain it aloud without notes.
+- Each challenge ends with a **Try it** task. Doing these is what makes the knowledge yours.
+
+| Label | Meaning |
+|---|---|
+| **Challenge** | Something that really went wrong or surprised us |
+| **Decision** | A deliberate choice, with no fault behind it |
+| **Not yet answerable** | The feature does not exist yet |
+
+---
+
+# Part 1: Challenges and solutions
+
+| # | Challenge | State |
+|---|---|---|
+| 1 | A PDF that looked fine contained no text | Fixed and verified |
+| 2 | The upload proxy held whole files in memory | Fixed and measured |
+| 3 | The PDF library failed when used in parallel | Fixed and verified |
+| 4 | Strict filtering could not produce a top 3 | Design changed; not built yet |
+| 5 | OCR turned cover artwork into nonsense text | Fixed and verified |
+| 6 | "Page 39" and "page 49" were the same page | Page data built; citations not built yet |
+| 7 | The ready-made index could not legally be assumed shareable | Plan changed; command not built yet |
+
+## Challenge 1: A PDF that looked fine contained no text
+
+**1. Context.** Before building document Q&A, we measured how well the text of each official PDF could be extracted. Every later step depends on that text.
+
+**2. Problem encountered.** The English MyDIGITAL file has 104 pages but gave about 41 characters per page. The Malay edition gave about 185,000 characters in total. Without a check, the portal would have accepted the English file and then answered "not found" to every question about it.
+
+**3. Investigation and root cause.** The file opened normally and looked right on screen, which was misleading. Three clues explained it:
+- Another library, PyMuPDF, also found almost nothing, so the extractor was not at fault.
+- The few characters were identical on each page: a print date, "about:blank" and a page number.
+- The metadata named PDFCreator and that same day's date.
+
+The file was a browser print made of page images, not the original publication.
+
+**4. Solutions considered**
+
+| Option | For | Against |
+|---|---|---|
+| Find the original | Real text, best quality | Does not help with future scans |
+| OCR every page | Same treatment for all | Slow, and worse than real text |
+| **OCR only where text is missing** | Handles mixed files | Needs a rule for "missing" |
+
+**5. Implemented solution.** Both the first and third. The original file was found and supplied. The pipeline now checks each page: fewer than 100 letters and digits, or a broken font map, sends that page to Tesseract. The method is stored with the page. See `backend/app/ai/rag/extraction.py`, `ocr.py` and the `document_pages` table.
+
+**6. Verification.** The original gave about 166,000 characters. That also let us test OCR against a known answer: on the image-only copy, OCR recovered a median of 96% of the distinct words on each page. Some pages scored far lower, down to zero. Tests cover a file that mixes text and scanned pages, and confirm that OCR runs only where needed.
+
+**7. Lessons learned.** Inspect the data before designing around it. A file that opens is not a file you can read. Next time, check text per page as soon as documents arrive.
+
+**8. Interview explanation**
+> "One of the official PDFs looked perfect on screen but had no real text in it. We found that by measuring characters per page before writing the pipeline. A second library gave the same result, and the metadata showed it was a browser print. I tracked down the original, and we added OCR that runs only on pages without text. Having both versions let us measure the OCR: about 96% of words on a typical page, though a few pages were much worse."
+
+**Try it:** upload the image-only copy and compare its "OCR" page count with the original's.
+
+## Challenge 2: The upload proxy held whole files in memory
+
+**1. Context.** The browser sends everything to the Nuxt server, which forwards `/api` requests to FastAPI. The largest official file, the JDN guideline, is 258 MB.
+
+**2. Problem encountered.** Uploads worked, but the Nuxt server's peak memory rose by about 260 MB during that upload. That is the size of the file. A few uploads at once could exhaust a small server.
+
+**3. Investigation and root cause.** We had set `streamRequest: true` on Nuxt's `proxyRequest`, and assumed it sent the file in small pieces. The memory figure contradicted that. We then sent the same file through three versions of the proxy to a test server that read slowly on purpose.
+
+| Version | Peak memory |
+|---|---:|
+| `proxyRequest`, default | 1,071 MB |
+| `proxyRequest`, `streamRequest: true` | 321 MB |
+| Node streams | 96 MB |
+
+Our explanation is that the option passes data on without making the browser wait, so it piles up when the receiver is slower. That fits the figures, but we did not trace it inside the library.
+
+**4. Solutions considered**
+
+| Option | For | Against |
+|---|---|---|
+| Accept it | No work | Memory grows with file size |
+| Let the browser call FastAPI directly | No proxy | Needs CORS rules and a less strict cookie |
+| Add Nginx | Proven | One more service to run |
+| **Forward with Node streams** | Small, no new dependency | We own about 40 lines of code |
+
+**5. Implemented solution.** `frontend/server/api/[...path].ts` connects the incoming request to the outgoing one with Node streams, which pause the sender when the receiver falls behind (backpressure).
+
+**6. Verification.** The same 258 MB upload peaked at 96 MB in the test and 104 MB in the full app, with every byte received. We also checked an upload cancelled halfway, which left no stray file, and a stopped backend, which gave a clean 502 error.
+
+**7. Lessons learned.** An option's name is not evidence. We had even written a comment saying it streamed, and that comment was wrong. Test with the largest real file, and measure memory as well as success.
+
+**8. Interview explanation**
+> "Our largest document is 258 megabytes, and uploads pass through the Nuxt server. They worked, but memory jumped by the size of the file, even though we'd turned on the streaming option. We compared three versions: about 1,070 megabytes by default, 320 with the option, and 96 with plain Node streams. We kept Node streams because they apply backpressure. The lesson for me was that a feature can pass its test and still be wrong in a way you only see by measuring."
+
+**Try it:** explain backpressure using a tap, a funnel and a bottle.
+
+## Challenge 3: The PDF library failed when used in parallel
+
+**1. Context.** FastAPI runs uploads and background jobs in separate threads, so two PDFs can be open at once.
+
+**2. Problem encountered.** This was a known risk before it was a visible fault. PDFium, the engine inside pypdfium2, is not designed for several threads. Failures would have looked random: a valid PDF rejected as damaged.
+
+**3. Investigation and root cause.** We ran 12 extractions of a valid official file across six threads with no protection. All three runs failed with "Data format error". The message is misleading, because the file is fine and the cause is simultaneous access.
+
+**4. Solutions considered**
+
+| Option | For | Against |
+|---|---|---|
+| Separate processes | True parallel work | More moving parts |
+| Another library | May avoid it | PyMuPDF's licence; retesting |
+| **One lock around PDFium** | A few lines | PDFs are read one at a time |
+
+**5. Implemented solution.** A single lock in `extraction.py` protects every PDFium call. It is taken per page, and OCR runs outside it, so a slow scan does not block other uploads.
+
+**6. Verification.** `test_parallel_extraction_is_safe` runs 24 extractions on eight threads and compares every result. It passes. The cost is that parallel uploads are not faster (T5 in the technical debt list).
+
+**7. Lessons learned.** Check thread safety before putting a native library behind a web server, and prove the failure so that the lock is not a superstition.
+
+**8. Interview explanation**
+> "The PDF engine isn't thread-safe, and FastAPI uses several threads. We didn't just add a lock; we first removed all protection and ran it in parallel. It failed three times out of three, and it blamed a perfectly valid file. One lock fixed it. The trade-off is that PDFs are read one at a time, which is fine here. At larger scale I'd use worker processes."
+
+**Try it:** remove the lock, run the parallel test, read the error, then restore it.
+
+## Challenge 4: Strict filtering could not produce a top 3
+
+**1. Context.** The brief asks for the top three of 18 products. The first plan removed any product that failed a mandatory requirement, then took the best three.
+
+**2. Problem encountered.** Applied to the real catalogue, eight realistic needs never gave three products. The brief's own example, medicine across three hospital floors, gave two. One need gave none.
+
+**3. Investigation and root cause.** The catalogue is small and varied: 18 products in 11 categories. Only three products are delivery robots, and only two of those can use a lift. The filter was correct. The assumption that three products would always survive it was not.
+
+**4. Solutions considered**
+
+| Option | For | Against |
+|---|---|---|
+| Show fewer than three | Honest | Misses a stated requirement |
+| Loosen the rules | Always three | Hides unsuitable products |
+| **Two labelled groups** | Meets the count honestly | More to explain on screen |
+
+**5. Implemented solution.** Design only. Exact matches come first. Partial matches follow under their own heading, each naming the requirement it misses, and never rank above an exact match. You approved this on 26 December. See ADR 0007.
+
+**6. Verification.** None yet, because it is not built. Twenty scenarios are planned for 28 December.
+
+**7. Lessons learned.** Try the rules on real data before coding them. That took minutes and changed the design.
+
+**8. Interview explanation**
+> "The plan was to filter by hard requirements and return the top three. We tried that on the catalogue before building it, and none of eight realistic needs gave three products, including the example in your brief. So I approved showing exact matches first, then partial matches that say exactly what they fail. It gives the user options without pretending they all qualify."
+
+*Use the past tense for the feature only after it is built and tested.*
+
+**Try it:** find the two delivery robots with lift support in `data/catalogue.csv`.
+
+## Challenge 5: OCR turned cover artwork into nonsense text
+
+**1. Context.** The first run of the OCR fallback on the official files.
+
+**2. Problem encountered.** The two MyDIGITAL covers produced fragments such as "ee J, EKONO". That text could later be retrieved and cited.
+
+**3. Investigation and root cause.** Stylised lettering over a picture confuses Tesseract. Its own confidence separated the cases: 43 and 55 on those covers, against 84 or more on the readable pages.
+
+**4. Solutions considered.** Skip first pages (fragile), delete by hand (does not scale), or **reject low-confidence OCR**.
+
+**5. Implemented solution.** OCR text below a confidence of 60 is discarded, and the page keeps whatever text the PDF had. The limit is `ocr_min_confidence` in `config.py`.
+
+**6. Verification.** Both covers are now recorded as having no text. The JDN cover (84) and an AIGE appendix page (93) are still read. The limit rests on few examples, so it is a sensible starting point and not a proven optimum. Confidence is also not accuracy.
+
+**7. Lessons learned.** A fallback needs its own quality check. No text is better than wrong text in a system that cites its sources.
+
+**8. Interview explanation**
+> "Our OCR fallback worked on scanned pages but invented fragments from decorative covers. Tesseract's confidence was around 50 there and above 80 on real pages, so we discard anything under 60. It's based on a small sample, and I'd tune it with more scans."
+
+**Try it:** set the limit to 0 in `.env` with `OCR_MIN_CONFIDENCE=0`, process MyDIGITAL again and read page 1.
+
+## Challenge 6: "Page 39" and "page 49" were the same page
+
+**1. Context.** Every answer must cite a page that a reviewer can open and check.
+
+**2. Problem encountered.** In the AIGE guideline, the page printed as 39 is the 49th page of the file. In the JDN guideline the difference is one. A correct citation could look wrong.
+
+**3. Investigation and root cause.** The files contain unnumbered front matter, and none has built-in page labels to read. The printed number exists only as text in a header or footer, mixed with years and list numbers.
+
+**4. Solutions considered.** Cite only the file position (simple, but does not match print), ask the model (it could invent), type in an offset for each file (fails for new uploads), or **infer it and store both**.
+
+**5. Implemented solution.** `assign_printed_pages` collects numbers at the edges of each page's outer lines. Each one votes for a difference between file page and printed page. A real page number gives the same difference again and again; a year does not. Without a clear winner, the printed page stays unknown.
+
+**6. Verification.** Differences found: JDN 1, AIGE 10, both MyDIGITAL editions 0. We checked sample pages by eye. Tests cover a page with no visible number and a document with no consistent numbering.
+
+**7. Lessons learned.** "Page number" is ambiguous. Prefer an honest "unknown" to a guess.
+
+**8. Interview explanation**
+> "In one document, printed page 39 is actually the 49th page of the PDF, so a correct citation could look wrong. We let the numbers in headers and footers vote on the offset. Real page numbers agree with each other and years don't. I decided citations should show both numbers."
+
+**Try it:** open AIGE at file page 49 and find the printed number.
+
+## Challenge 7: The ready-made index could not legally be assumed shareable
+
+**1. Context.** Indexing about 990 pieces of text on a free tier may be slow, so shipping a finished index would help reviewers.
+
+**2. Problem encountered.** The index contains the documents' text.
+
+**3. Investigation and root cause.** You made approval depend on redistribution rights. We searched each file for its notice. All four say all rights are reserved.
+
+**4. Solutions considered.** Ship it anyway (ignores the notices), ship only the vectors (unclear status, still derived from the text), or **index locally**.
+
+**5. Implemented solution.** Git ignores the PDFs, extracted text and indexes. A local indexing command is planned for 27 December.
+
+**6. Verification.** The repository contains none of the documents or their extracted pages. The command does not exist yet.
+
+**7. Lessons learned.** Publicly available does not mean free to redistribute.
+
+**8. Interview explanation**
+> "I wanted reviewers to start with a ready-made index, on the condition that we could share the text. All four documents are marked all rights reserved, so I chose local indexing instead. It's less convenient, but it respects the notices."
+
+**Try it:** find the notice in each document (JDN page 157, MyDIGITAL page 3, AIGE page 2).
+
+---
+
+# Part 2: Decisions
+
+Full comparisons are in the [ADRs](../architecture/architecture_decisions/README.md). This table is for quick revision.
+
+| Decision | Requirement here | Why this choice | Main cost | In production |
+|---|---|---|---|---|
+| Nuxt 4 | Role-based web interface | Nuxt 3 stopped getting security fixes in July 2026 | A second runtime beside Python | Same |
+| FastAPI | Checked inputs, role checks, Python AI libraries | A role check is a reusable dependency on each route | We design structure ourselves | Several instances behind a load balancer |
+| PostgreSQL + pgvector | Linked records and vectors | Deleting a document removes everything in one transaction | Needs a database service | Add a vector index if measured slow |
+| Page-level extraction | Accurate citations | The page is known before any AI runs | Sentences crossing pages are split | Better layout analysis |
+| Background processing | OCR can take minutes | The admin gets a reply at once and sees the status | Restart interrupts jobs | Durable queue |
+| Roles read on every request | Role changes must take effect | The token holds only an ID | One extra lookup | Single sign-on |
+| Same-origin proxy | Protected login cookie | No CORS; the cookie can be Strict | Uploads pass through Nuxt | Gateway or load balancer |
+| Safe error messages | No leaks | FastAPI's default validation error repeats what was submitted, which could be a password | Less detail for developers | Same, plus error tracking |
+| Refuse weak secrets | No deployment with "change-me" | The app will not start | Slightly more setup | Secret manager |
+| No server rendering | Every page needs login | Simpler | Blank page until scripts load | Reconsider for public pages |
+
+**Approved but not built:** RAG answering, Gemini, LangGraph, deterministic ranking, evidence checks and abstention. See ADRs 0003 to 0007. LangGraph deserves an honest answer: plain Python would also work, and it was chosen to make the branches visible.
+
+---
+
+# Part 3: Technical questions
+
+Each answer has the detail first, then a spoken version.
+
+## A. System architecture
+
+### Walk me through your architecture. How does information flow?
+The browser talks only to the Nuxt server. Nuxt serves the pages and forwards `/api` to FastAPI. FastAPI reads the session cookie, loads the user, checks the role, then calls a service function. Services use PostgreSQL and the file store. Uploading returns at once, and a background job extracts the pages.
+**Example:** uploading the JDN file gives status `uploaded`, then `processing`, then `extracted`, and the page refreshes every two seconds until it finishes.
+**Limit:** the path from a question to an AI answer does not exist yet.
+> "It's a modular monolith. Nuxt handles the interface and forwards API calls. FastAPI handles login, permissions and business logic. PostgreSQL holds the data. Slow work, like reading PDFs, runs in the background."
+
+### Why separate the frontend and backend?
+The AI and PDF libraries are Python; the interface is Vue. The boundary also puts every permission check in one place.
+**Example:** hiding the Documents link from public users is only convenience. Calling the API directly still returns 403, and a test proves it.
+**Cost:** two runtimes, and a proxy that needed its own fix (Challenge 2).
+> "Mainly security and tooling. Python suits the AI work, and the backend can enforce permissions no matter what the browser does."
+
+### Why Nuxt 4 and FastAPI?
+Nuxt 3, in the original plan, is out of support. FastAPI validates inputs from type hints, and its dependencies make "administrator required" one line for a whole group of routes.
+> "Nuxt 3 had reached end of life, so I approved moving to Nuxt 4. FastAPI gives us validation and reusable permission checks in the same language as the AI libraries."
+
+### How would you scale it?
+Three things assume one backend process: background jobs, the login limit and the PDF lock. Move jobs to a durable queue with worker processes, move the limit to a shared store, and put files in object storage. Then run several API instances. Measure before adding a vector index.
+> "First I'd remove the assumptions that there's only one process. Jobs go to a queue, the login limit to a shared store, and files to object storage. After that the API can run several copies."
+
+## B. Documents
+
+### How does document ingestion work?
+Check the extension, the `%PDF-` marker, the size and that it opens. Fingerprint the content with SHA-256 to catch duplicates. Save under a random name. Then, in the background, extract each page, use OCR where needed, infer printed page numbers and save all pages in one transaction.
+**Example:** renaming a stored file does not get it past the duplicate check.
+**Limit:** chunking and embedding are not built.
+> "We validate the file, fingerprint it to catch duplicates, and store it under a random name. A background job reads each page, uses OCR only where there's no text, and saves everything together. If it fails halfway, nothing partial is left."
+
+## C. Recommendation (design only, not built)
+
+### Why not let the LLM choose products directly?
+The same request could rank differently each time, and the model could state a payload the product does not have. In the design, the model turns the request into fields and tags from a fixed list; code checks limits and ranks.
+> "The model is good at understanding a request but shouldn't be the authority on facts. So the design has it extract requirements, and code does the filtering and ranking, which we can test."
+
+## D. Backend, database and integration
+
+### Why PostgreSQL? What is pgvector for?
+Accounts, documents and pages refer to each other. pgvector adds a column type for embeddings and a way to sort by similarity, so meaning-based search can live beside the normal data. The extension is installed; no vectors are stored yet.
+> "The data is relational, and pgvector lets the same database do similarity search. That means one service, and one transaction when a document is deleted."
+
+### How do the frontend and backend communicate?
+JSON over HTTP on the same origin, with the login in a cookie that scripts cannot read. Uploads are streamed.
+> "The browser calls its own origin and Nuxt forwards to FastAPI. That avoids CORS and lets us use a strict, script-proof cookie."
+
+### How do you handle API errors?
+Every error has a code, a safe message and a request ID. The same ID appears in the logs. Unexpected errors are logged in full but shown as a general message.
+**Example:** with the database stopped, the API returned 503 and "temporarily unavailable", without the database address.
+> "Users get a clear, safe message with a request ID, and the full detail goes to the log under that ID."
+
+### How do you manage background work?
+A job claims a document by changing its status in one database statement, so two jobs cannot take the same one. At startup, unfinished documents are marked failed, because their jobs died with the old process.
+**Example:** we killed the server during OCR. After restart the document showed "Interrupted by a restart. Process it again."
+**Limit:** it does not resume by itself.
+> "Jobs run inside the API process, which is enough for this scale. We killed the server mid-job to check that nothing stays stuck as 'processing'. For production I'd use a durable queue."
+
+### How do you prevent duplicate or inconsistent data?
+Database rules, not only code: unique file fingerprint, unique page per document, allowed values for role and status, and cascading delete. Pages are saved in one transaction.
+> "The database itself enforces it, so even two simultaneous uploads of the same file can't both succeed."
+
+## E. Security and reliability
+
+### How is role-based access enforced?
+A dependency on the whole document router requires an admin. The role comes from the database on each request.
+**Example:** one test compares its route list with the API's real document routes, so a new route without a permission test makes the suite fail.
+> "On the server, for every request. The token only says who you are; the role is looked up each time, so removing someone's admin rights works immediately."
+
+### How do you protect sensitive information?
+Argon2 password hashes, secrets only in `.env`, no request bodies in logs, and validation errors that never repeat input.
+**Limit:** data is not encrypted at rest by the app, and local use is over plain HTTP.
+> "Passwords are hashed, secrets stay out of Git and logs, and the app won't start with placeholder secrets. For a real ministry I'd add HTTPS, encryption at rest and multi-factor login."
+
+## F. Testing
+
+### How did you test it, and what are the limits?
+There are 47 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
+**Limits:** no load test, no answer-quality test yet, and Docker has not been run.
+> "We have automated tests against a real database, tests on the official documents, and we broke things on purpose: cancelled an upload, killed the server mid-job, stopped the database. What we haven't tested yet is load or answer quality."
+
+### What would you improve before production?
+HTTPS, single sign-on with MFA, a durable queue, malware scanning, backups with practised restores, separate database roles, and a model arrangement that suits government data.
+> "Identity and data handling first, then resilience: backups, a proper job queue and monitoring."
+
+## Not yet answerable
+
+Answers will be written from the real implementation, not in advance.
+
+| Question | Expected |
+|---|---|
+| What does LangGraph do in your system? | 27 December |
+| What is RAG and why did you use it? How does retrieval work? | 27 December |
+| How are documents chunked and embedded? | 27 December |
+| How do you reduce hallucinations and check support for answers? | 27 December |
+| What happens when evidence is insufficient? | 27 December |
+| How do you evaluate retrieval and verify citations? | 27 December |
+| How do you handle prompt injection and validate AI output? | 27-28 December |
+| How do you manage the audit log? | 27-28 December |
+| How are requirements identified and need tags used? | 28 December |
+| How are hard constraints, exact and partial matches handled? | 28 December |
+| How do you prevent unsupported product claims? How are recommendations tested? | 28 December |
+| What happens when the AI provider is unavailable? | 28 December |
+
+---
+
+# Part 4: Behavioural questions (STAR)
+
+These drafts use only what the project record shows. **Check each one, correct it, and add what you were thinking.** Do not use an answer that is not true for you.
+
+### 1. A challenging problem
+Use Challenge 1. Your actions: you located and supplied the original file, and you required page-level OCR with the method recorded.
+
+### 2. Something that did not work as expected
+Use Challenge 2. Say that the assistant ran the measurements, then explain backpressure yourself.
+
+### 4. A technical decision
+- **Situation:** the plan could not reliably give three suitable products.
+- **Task:** choose between meeting the count and being strictly correct.
+- **Action:** I approved two labelled groups and required that partial matches never appear fully compliant.
+- **Result:** the design meets both aims. *Add the test results after 28 December.*
+
+### 5. Prioritising under a deadline
+- **Situation:** five days, with the first gone before any code existed.
+- **Task:** deliver something that works.
+- **Action:** I approved a smaller scope, deferred 17 features with written reasons, and set the build order: foundation, documents, recommendations, integration, testing.
+- **Result:** the foundation was finished on Day 2. *Add the final outcome.*
+
+### 6. Uncertain or incomplete requirements
+- **Situation:** the brief did not say which page number to cite, or what to do when fewer than three products fit.
+- **Task:** avoid building on a guess.
+- **Action:** I decided to show both page numbers and to label partial matches. *Add whether you emailed the panel, and its reply.*
+- **Result:** *to be completed.*
+
+### 7. A mistake and how you corrected it
+- **Situation:** the first English MyDIGITAL file I supplied was a browser print without text. *Confirm how it came about.*
+- **Task:** provide the correct source.
+- **Action:** I replaced it with the original.
+- **Result:** its text could be used directly, and the project gained a tested fallback for scans.
+
+### 8. Ensuring quality
+- **Situation:** AI-assisted code can look right and be wrong.
+- **Task:** make sure claims are backed by evidence.
+- **Action:** I required approval before coding, a requirement-to-test matrix, and a rule against claiming untested success. I also checked the catalogue file against the brief.
+- **Result:** the status document separates tested from untested work. Docker, for example, is marked untested.
+
+### 9. Speed and quality
+- **Situation:** shipping a ready-made index would have saved reviewers time.
+- **Task:** balance convenience with responsibility.
+- **Action:** I approved it only if redistribution rights were confirmed. They were not, so I kept the slower route.
+- **Result:** no copyrighted text is in the repository.
+
+### Not yet answerable
+- **3. Unfamiliar technologies:** answer from your own learning this week. Note what you did not know, how you learned it and what you can do now.
+- **10. What you would improve with more time:** answer at the end, from the real limitations.
+
+---
+
+# Part 5: Final reflection
+
+**To be written on 29 December.** Nothing here should be filled in early.
+
+- [ ] Most significant challenges and decisions
+- [ ] Skills and concepts learned (yours, in your words)
+- [ ] What works, what is incomplete, known limits
+- [ ] Second phase, and what you would do differently
+- [ ] 60-second project explanation
+- [ ] 2-minute architecture explanation
+- [ ] 3-minute challenge explanation
+- [ ] Your individual contributions
+- [ ] Likely follow-up questions
+
+### Contribution record so far
+
+| You | AI assistant |
+|---|---|
+| Supplied the architecture plan, interview guide and execution prompt | Compared them with the brief and found the gaps |
+| Checked the catalogue against the brief | Repeated the check in code |
+| Approved the six changes, scope and build order | Proposed them |
+| Set the OCR rules: per page, method recorded, replaceable engine | Wrote and tested the code |
+| Set the redistribution condition | Found the notices |
+| Supplied the original English PDF | Found the fault in the first copy |
+
+Keep this table accurate. "What did you do yourself?" is a likely question.
