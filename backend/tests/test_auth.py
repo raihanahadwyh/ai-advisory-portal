@@ -84,5 +84,6 @@ def test_validation_errors_do_not_repeat_the_password(client):
     ],
 )
 def test_weak_configuration_is_refused(change):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as caught:
         Settings(**change)
+    assert "test-password" not in str(caught.value) and "input_value" not in str(caught.value)
