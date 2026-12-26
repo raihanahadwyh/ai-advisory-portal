@@ -31,7 +31,6 @@
 - Text in a PDF may try to instruct the model. The model has no tools or database access, and code checks its output. Wrong paraphrases remain possible, so users see the source page.
 - Recommendations are not approval to buy or deploy. That needs site, safety and procurement review.
 
-## Before go-live
-Independent penetration test, malware scanning of uploads, tested backups, HTTPS throughout, and a named owner for the system.
+**Before go-live:** independent penetration test, malware scanning, tested backups, HTTPS throughout, and a named system owner.
 
 *This is a technical view, not legal advice.*
