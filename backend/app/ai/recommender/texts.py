@@ -1,10 +1,12 @@
 """Prompts, and every sentence the code writes itself, in both languages."""
 
+import re
+
 from app.ai.language import Language
 from app.ai.recommender.catalogue import NeedTag, Product
 from app.ai.recommender.ranking import Match, Needs, Requirement
 
-VERSION = "2026-12-26.1"
+VERSION = "2026-12-26.2"
 
 TAG_NAMES: dict[NeedTag, dict[Language, str]] = {
     NeedTag.MEDICINE_DELIVERY: {"en": "delivering medicine or specimens", "ms": "penghantaran ubat atau spesimen"},
@@ -51,7 +53,7 @@ the technology should do, or if no tag fits. Never guess.
 "not_covered": true only if the purpose is clear but no tag fits it.
 
 Conditions. Fill in only what the request states or plainly implies; otherwise use null or an empty list.
-- setting: "indoor" or "outdoor", if stated or obvious from the place.
+- setting: "indoor" or "outdoor", only if the request says so in words. Never infer it from the kind of place.
 - min_payload_kg, min_runtime_hours, max_lead_time_weeks: plain numbers.
 - lift_required: true if it must move between floors.
 - languages: languages it must speak to users: BM, EN, ZH (Chinese) or TA (Tamil).
@@ -112,6 +114,17 @@ MESSAGES = {
 _WISH = {"en": " (preferred)", "ms": " (jika boleh)"}
 
 
+_SETTING_WORDS = {
+    "indoor": r"indoors?|inside|dalam bangunan|dalaman",
+    "outdoor": r"outdoors?|outside|perimeter|luar bangunan|di luar(?! bandar)|kawasan luar(?! bandar)",
+}
+
+
+def mentions_setting(request: str, setting: str) -> bool:
+    """Whether the user actually said it. "Luar bandar" means rural, not outdoors."""
+    return re.search(rf"\b(?:{_SETTING_WORDS[setting]})\b", request.lower()) is not None
+
+
 def number(value: float) -> str:
     return f"{value:,.0f}" if value == int(value) else f"{value:,}"
 
@@ -160,7 +173,16 @@ def shortfall(requirement: Requirement, match: Match, needs: Needs, language: La
             missing = tag_list([t for t in needs.tags if t not in p.primary_tags], language)
             return f"{'Not designed for' if en else 'Tidak direka khusus untuk'} {missing}"
         case Requirement.SETTING:
-            return f"{'Listed setting' if en else 'Persekitaran tersenarai'}: {p.setting}"
+            # A full sentence. "Listed setting: Outdoor" led the model to write that the product lacks outdoor use.
+            if needs.setting == "indoor":
+                return (
+                    "Made for outdoor use, not indoor use"
+                    if en
+                    else "Untuk kegunaan luar bangunan, bukan dalam bangunan"
+                )
+            return (
+                "Made for indoor use, not outdoor use" if en else "Untuk kegunaan dalam bangunan, bukan luar bangunan"
+            )
         case Requirement.PAYLOAD if p.payload_kg == 0:
             return "No load capacity is listed" if en else "Tiada kapasiti muatan disenaraikan"
         case Requirement.PAYLOAD:

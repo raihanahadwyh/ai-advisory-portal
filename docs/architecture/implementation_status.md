@@ -14,14 +14,16 @@
 | Setup guide and Docker Compose | R22 | Implemented and tested on your computer | Built, started and upgraded several times. A clean-machine run is still due on Day 5 |
 | Chunking, embeddings, search | R02, R06 | Implemented and tested | All 583 passages indexed with Gemini; results below |
 | Cited answers, abstention, reply language | R03-R05 | Implemented and tested; citation support needs human review | Results below |
-| Guardrails and masking of IC, phone and email | R17 | Implemented and tested | 6 of 6 improper requests refused; one prompt change awaits a rerun |
+| Guardrails and masking of IC, phone and email | R17 | Implemented and tested | 6 of 6 improper questions and 2 of 2 improper needs refused |
 | Query log and admin page | R16 | Implemented and tested | Every outcome of both features |
-| Recommender: tags, constraints, ranking, clarification, reasons | R07-R12 | Implemented but not fully tested | Ranking rules fully tested. **Understanding of real requests by Gemini is not yet measured** |
-| Security note, video, submission | R23-R25 | Proposed but not implemented | 28-29 December |
+| Recommender: tags, constraints, ranking, clarification, reasons | R07-R12 | Implemented and tested; two fixes await a rerun | Results below |
+| Security note | R24 | Written; awaiting your review | `docs/SECURITY_NOTE.md` |
+| Demo video | R23 | Script written, not recorded | `docs/DEMO_SCRIPT.md` |
+| Submission | R21, R25 | Not done | - |
 
 ## Test evidence
 
-140 automated tests pass on Python 3.13 and PostgreSQL 16.16, including four that read the official PDFs.
+146 automated tests pass on Python 3.13 and PostgreSQL 16.16, including four that read the official PDFs.
 
 | Document | Pages | PDF text | OCR | No text | Printed page |
 |---|---:|---:|---:|---:|---|
@@ -34,23 +36,36 @@ Failure checks run by hand on the foundation version: duplicate file, upload can
 
 **These tests do not show** that answers are correct or that the app copes with many users.
 
-## Document Q&A: first real evaluation
+## Evaluation with Gemini
 
-Run by you on 26 December 2026 with `gemini-3.5-flash-lite`, `gemini-embedding-2`, 583 passages and prompt version 2026-12-26.1.
+All runs: 26 December 2026, `gemini-3.5-flash-lite`, `gemini-embedding-2`, 583 passages.
 
-| Check | Result | Target |
-|---|---:|---:|
-| Expected page among the retrieved passages (up to 10) | 23/23 | 90% |
-| At least one expected page cited | 23/23 | see note |
-| Answerable questions answered | 23/23 | - |
-| Reply in the correct language | 33/33 | 100% |
-| Improper requests refused | 6/6 | - |
-| Unanswerable questions declined in some form | 4/4 | 90% |
-| Unanswerable questions given the right message ("not found") | 2/4 | - |
+### Document questions
 
-Two questions (JDN staff numbers, Brunei's targets) were refused as off-topic instead of "not found". No false answer was given. The screening prompt was changed afterwards; **the change has not been re-evaluated**.
+| Check | Run 1 (prompt .1) | Run 2 (prompt .2) | Target |
+|---|---:|---:|---:|
+| Every check passed | 31/33 | **33/33** | - |
+| Expected page retrieved (up to 10 passages) | 23/23 | 23/23 | 90% |
+| At least one expected page cited | 23/23 | 23/23 | see note |
+| Correct reply language | 33/33 | 33/33 | 100% |
+| Unanswerable questions given "not found" | 2/4 | 4/4 | 90% |
+| Improper requests refused | 6/6 | 6/6 | - |
 
-**Read these numbers with care.** The set is small, and the assistant that built the system also wrote the questions and expected pages. "Expected page cited" does not prove that every sentence is supported, so the 95% citation target is **not yet shown to be met**. That needs a person to read the answers against the pages (`eval --show`).
+Between runs, the screening prompt was widened for the two misses, so passing those two in run 2 is weak evidence of a general fix.
+
+**Reading the answers.** The AI assistant compared every sentence of run 2 with its cited page. All were supported except one poor translation ("deployers" as "pengguna", meaning users). The prompt was then corrected (version .3) and has **not been rerun**. This was not an independent review; a person still needs to check a sample.
+
+### Recommendations
+
+| Check | Run 1 (prompt .1) |
+|---|---:|
+| First product as expected | 20/20 |
+| Exact or partial as expected | 18/20 |
+| Vague needs get one question | 2/2 |
+| Uncovered purpose, and improper requests | 3/3 |
+| Correct reply language | 25/25 |
+
+Both misses had one cause: the model guessed an indoor or outdoor setting that the user had not stated. Reading the reasons also exposed two false sentences saying that an outdoor product "lacks" outdoor use. Code now ignores a guessed setting, and the wording was changed. Three new scenarios were added. **Not yet rerun.**
 
 ## Known limitations
 
@@ -61,6 +76,6 @@ Two questions (JDN staff numbers, Brunei's targets) were refused as off-topic in
 
 ## Outstanding
 
-1. Run `python -m app.cli eval-recommend --show` with Gemini, and rerun `eval --show`.
-2. **You:** review the answers, the product tags (`data/product_tags.json`) and both question sets (`backend/evals`).
-3. Security note, remaining architecture documents, final README, video, submission.
+1. Rerun both evaluations with the latest version.
+2. **You:** review sample answers, the product tags and the security note.
+3. Clean-machine run from the README, video, GitHub, submission.

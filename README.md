@@ -2,7 +2,7 @@
 
 A portal for a fictional Malaysian agency, Agensi Teknologi Awam (ATA). It answers questions from official documents with page citations. It also recommends products from an 18-item catalogue.
 
-> **Status: in development.** Both features work. Recommendation quality has not been measured with real requests yet. See [implementation status](docs/architecture/implementation_status.md).
+> **Status: in development.** Both features work and have been evaluated on small question sets. Results and limits are in the [implementation status](docs/architecture/implementation_status.md).
 
 ## Architecture
 
@@ -99,7 +99,7 @@ Tests need the `portal_test` database, which they empty. The four tests on the o
 docker compose exec backend python -m app.cli eval
 ```
 
-This asks 33 questions in both languages, including some that should be declined, and reports correct outcomes, languages and pages. `eval-recommend` does the same with 25 needs. Add `--show` to print every answer. Both use your Gemini quota.
+This asks 33 questions in both languages, including some that should be declined, and reports correct outcomes, languages and pages. `eval-recommend` does the same with 28 needs. Add `--show` to print every answer. Both use your Gemini quota.
 
 ## Tools
 
@@ -135,6 +135,9 @@ Questions and document passages are sent to Google Gemini. Google says it uses f
 
 ## Documentation
 
+- **[Security note](docs/SECURITY_NOTE.md)** (also as a [one-page PDF](docs/SECURITY_NOTE.pdf))
+- [System architecture](docs/architecture/system_architecture.md) and [AI workflows](docs/architecture/ai_workflows.md)
+- [Security and safety controls](docs/architecture/security_and_safety.md) and [evaluation](docs/architecture/evaluation_strategy.md)
 - [Requirements traceability](docs/architecture/requirements_traceability_matrix.md)
 - [Roadmap](docs/architecture/implementation_roadmap.md)
 - [Architecture plan](docs/architecture/AI_Advisory_Portal_Architecture_Plan.md) and [decisions](docs/architecture/architecture_decisions/README.md)

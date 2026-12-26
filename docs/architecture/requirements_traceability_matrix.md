@@ -1,6 +1,6 @@
 # Requirements Traceability Matrix
 
-**Revision:** 5, 26 December 2026, after the first real evaluation and the recommender. Evidence is in `implementation_status.md`.
+**Revision:** 6, 26 December 2026, after evaluating both features with Gemini. Evidence is in `implementation_status.md`.
 **Source of requirements:** Robopreneur assessment PDF. The six architecture changes approved on 26 December are included.
 
 **Priority**
@@ -26,11 +26,11 @@
 
 | ID | Original Requirement | Functional/Technical Category | Proposed Solution | Priority | Implementation Status | Verification Method |
 |---|---|---|---|---|---|---|
-| R07 | User describes a need in plain language | Functional: NLU | LLM extracts typed requirements and fixed need tags; Pydantic validates. Day 4 | Mandatory | Implemented but not fully tested: rules tested, needs the scenario run with Gemini | Labelled needs, scored field by field |
-| R08 | Recommend the top 3 products | Functional: ranking | Exact matches first, then separately headed partial matches naming each unmet requirement. Fewer than three only when nothing else is related, with the reason. Day 4 | Mandatory | Implemented but not fully tested: rules tested, needs the scenario run with Gemini | 20 scenarios, including the brief's hospital example |
-| R09 | Give a short reason for each product | Functional: explanation | LLM writes from verified catalogue fields; code checks facts and falls back to a template. Day 4 | Mandatory | Implemented but not fully tested: rules tested, needs the scenario run with Gemini | Numbers and capabilities in each reason compared with the CSV |
-| R10 | Ranking reasons about the need, as products overlap on purpose | Technical: scoring | Reviewed product-to-tag map plus deterministic score. Day 4 | Mandatory | Implemented but not fully tested: rules tested, needs the scenario run with Gemini | Paired scenarios that must change the order (P01/P02/P03 and P04/P05/P06) |
-| R11 | If the need is too vague, ask one clarifying question first | Functional: dialogue | Asked only when no need tag can be identified; the reply is linked to the original request; never asked twice. Day 4 | Mandatory | Implemented but not fully tested: rules tested, needs the scenario run with Gemini | "We need a robot" gives one question; a second vague reply gives results with assumptions |
+| R07 | User describes a need in plain language | Functional: NLU | LLM extracts typed requirements and fixed need tags; Pydantic validates. Day 4 | Mandatory | Implemented and tested | Labelled needs, scored field by field |
+| R08 | Recommend the top 3 products | Functional: ranking | Exact matches first, then separately headed partial matches naming each unmet requirement. Fewer than three only when nothing else is related, with the reason. Day 4 | Mandatory | Implemented and tested | 20 scenarios, including the brief's hospital example |
+| R09 | Give a short reason for each product | Functional: explanation | LLM writes from verified catalogue fields; code checks facts and falls back to a template. Day 4 | Mandatory | Implemented and tested; corrected wording awaits a rerun | Numbers and capabilities in each reason compared with the CSV |
+| R10 | Ranking reasons about the need, as products overlap on purpose | Technical: scoring | Reviewed product-to-tag map plus deterministic score. Day 4 | Mandatory | Implemented and tested | Paired scenarios that must change the order (P01/P02/P03 and P04/P05/P06) |
+| R11 | If the need is too vague, ask one clarifying question first | Functional: dialogue | Asked only when no need tag can be identified; the reply is linked to the original request; never asked twice. Day 4 | Mandatory | Implemented and tested | "We need a robot" gives one question; a second vague reply gives results with assumptions |
 | R12 | Use the 18 catalogue products | Data | Load the official CSV; parse price ranges, per-site prices and mixed settings. Day 4 | Mandatory | Implemented and tested | Loader test against the CSV |
 
 ## C. Portal basics (15%)
@@ -52,8 +52,8 @@
 | R20 | Work alone (AI assistants allowed) | Rule | Your responsibility; disclose AI assistance in the README | Mandatory | Not a build item | Your confirmation |
 | R21 | GitHub repository link, public or shared | Submission | Local Git repository ready; you create the GitHub repository and push | Mandatory | Partially implemented | Link opened while signed out, or by the reviewer account |
 | R22 | README: setup, architecture, model and tools, known limitations; app runs from it | Submission | Docker Compose; one documented command to index the official PDFs locally, since extracted text cannot be shipped. Day 2, 3 and 5 | Mandatory | Partially implemented: works with Docker on your computer; final clean-machine run on Day 5 | Fresh clone, README steps only |
-| R23 | Demo video of 5 minutes or less, both features and both roles | Submission | Script Day 4, record Day 5 | Mandatory | Proposed but not implemented | Length and coverage checklist |
-| R24 | One-page security note: residency, access control, audit trail, personal data | Submission | Draft Day 4 using the JDN and AIGE guidelines, final Day 5 | Mandatory | Proposed but not implemented | Four topics present; one page |
+| R23 | Demo video of 5 minutes or less, both features and both roles | Submission | Script Day 4, record Day 5 | Mandatory | Partially implemented: script written | Length and coverage checklist |
+| R24 | One-page security note: residency, access control, audit trail, personal data | Submission | Draft Day 4 using the JDN and AIGE guidelines, final Day 5 | Mandatory | Implemented but not fully tested: written, awaiting your review | Four topics present; one page |
 | R25 | Submit by Day 5, 11:59 pm Malaysia time | Submission | Reply to the brief's email by 6 pm on 29 December | Mandatory | Proposed but not implemented | Sent email |
 | R26 | Discuss connecting a robot fleet with live heartbeat, location and speed | Assessment: live session | Spoken answer only, from Plan 14 and 22 | Important | Deferred for future development; discussion only | Rehearsed answer |
 

@@ -66,6 +66,9 @@ def build_graph(llm: Llm, products: list[Product]):
             instructions += texts.SECOND_TRY
         result = call_model(llm, state["trace"], instructions, {"request": state["request"]}, Understanding)
         result.tags = list(dict.fromkeys(result.tags))
+        if result.setting and not texts.mentions_setting(state["request"], result.setting):
+            state["trace"].notes.append(f"Ignored a guessed setting: {result.setting}")
+            result.setting = None
         return {"understanding": result, "language": known or result.language}
 
     def refuse(state: RecommendState) -> RecommendState:

@@ -1,5 +1,5 @@
 {
- "version": "2026-12-26",
+ "version": "2026-12-26.2",
  "note": "Drafted by the AI assistant from the catalogue. Needs human review.",
  "cases": [
   {
@@ -201,6 +201,36 @@
    "status": "recommended",
    "first": "P18",
    "first_is_exact": true,
+   "includes": [],
+   "excludes": []
+  },
+  {
+   "id": "yard-patrol-ms",
+   "language": "ms",
+   "need": "Kami mahu robot keselamatan untuk meronda di luar bangunan pada waktu malam.",
+   "status": "recommended",
+   "first": "P07",
+   "first_is_exact": true,
+   "includes": [],
+   "excludes": []
+  },
+  {
+   "id": "clinic-ms",
+   "language": "ms",
+   "need": "Klinik desa kami memerlukan konsultasi video dengan pakar di bandar.",
+   "status": "recommended",
+   "first": "P16",
+   "first_is_exact": true,
+   "includes": [],
+   "excludes": []
+  },
+  {
+   "id": "plant-indoor-en",
+   "language": "en",
+   "need": "We need a robot to inspect equipment, and it must work indoors only.",
+   "status": "recommended",
+   "first": "P09",
+   "first_is_exact": false,
    "includes": [],
    "excludes": []
   },

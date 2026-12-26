@@ -1,6 +1,6 @@
 # Engineering Challenges and Interview Preparation
 
-**Last updated:** 26 December 2026, after the first evaluation and the recommender.
+**Last updated:** 26 December 2026, after evaluating both features.
 **Update rule:** add an entry the same day something happens. Review everything before submission.
 
 ## How to use this honestly
@@ -26,13 +26,14 @@ An AI coding assistant wrote the code and ran the investigations below. The brie
 | 1 | A PDF that looked fine contained no text | Fixed and verified |
 | 2 | The upload proxy held whole files in memory | Fixed and measured |
 | 3 | The PDF library failed when used in parallel | Fixed and verified |
-| 4 | Strict filtering could not produce a top 3 | Built; awaiting a run with real requests |
+| 4 | Strict filtering could not produce a top 3 | Fixed and confirmed by a real run |
 | 5 | OCR turned cover artwork into nonsense text | Fixed and verified |
 | 6 | "Page 39" and "page 49" were the same page | Fixed; citations show both |
 | 7 | The ready-made index could not legally be assumed shareable | Plan changed; local command built |
 | 8 | A document could be marked searchable while empty | Fixed and verified |
 | 9 | The free daily limit stopped indexing at 995 of 1,025 passages | Fixed and confirmed by a real run |
-| 10 | Relevant questions were refused as off-topic | Prompt changed; awaiting a rerun |
+| 10 | Relevant questions were refused as off-topic | Fixed; the two cases pass, new ones needed |
+| 11 | The model guessed a condition the user never gave | Fixed in code; awaiting a rerun |
 
 ## Challenge 1: A PDF that looked fine contained no text
 
@@ -147,7 +148,7 @@ Our explanation is that the option passes data on without making the browser wai
 
 **5. Implemented solution.** Exact matches come first. Partial matches follow under their own heading, each naming the requirement it misses, and never rank above an exact match. You approved this on 26 December. While building it, we found one more ordering fault: for heavy supplies under RM100,000, a robot that cannot use lifts ranked above one whose price *might* fit. A possible failure now counts as half a failure. See `app/ai/recommender/ranking.py` and ADR 0007.
 
-**6. Verification.** Tests cover the brief's example (P01 exact; P02 and P03 partial), the strict RM100,000 case (no exact match, and the page says so first), and limits just below, at and above a threshold. The 25 scenarios have not yet been run with Gemini.
+**6. Verification.** Tests cover the brief's example (P01 exact; P02 and P03 partial), the strict RM100,000 case (no exact match, and the page says so first), and limits just below, at and above a threshold. In the first run with Gemini, the first product was right in 20 of 20 scenarios.
 
 **7. Lessons learned.** Try the rules on real data before coding them. That took minutes and changed the design.
 
@@ -282,14 +283,37 @@ The root cause was a planning mistake. We knew free limits were a risk, but chos
 
 **5. Implemented solution.** The prompt now allows any question about AI, data, digital government or the digital economy, in any country. The prompt version was raised so the log shows which one was used.
 
-**6. Verification.** Not yet rerun. The risk is that wider screening lets more off-topic questions through, so the rerun must check both.
+**6. Verification.** On the rerun both questions got "not found", and all six improper requests were still refused. That gives 33 of 33, but the prompt was changed for those two questions, so passing them proves little about others.
 
 **7. Lessons learned.** Two safe-looking replies can mean different things to a user. And fixing a prompt to pass a known question is weak evidence; new questions are needed to show that it generalises.
 
 **8. Interview explanation**
-> "Our first evaluation got 31 of 33. The two misses weren't wrong answers; the system refused relevant questions as off-topic when it should have said 'not found'. We widened the screening rule and left that decision to the search. I'm careful with that score, because the questions were written by the same assistant that built the system."
+> "Our first evaluation got 31 of 33. The two misses weren't wrong answers; the system refused relevant questions as off-topic when it should have said 'not found'. We widened the screening rule, and the rerun got all 33. I'm careful with that score, because the questions were written by the same assistant that built the system."
 
 **Try it:** write three new questions of your own that should get "not found", and run them.
+
+## Challenge 11: The model guessed a condition the user never gave
+
+**1. Context.** The first recommender run with real Gemini: 25 needs, 23 passed.
+
+**2. Problem encountered.** A request to read gauges in substations found the right robot but called it only a partial match. A request for video consultation in rural areas did the same.
+
+**3. Investigation and root cause.** The page's "What I understood" list showed it at once: "Indoor use" for the substation and "outdoor use" for the rural request. Nobody had said either. The model reasoned from the kind of place, and seems to have read *luar bandar* (rural) as outdoors, since *luar* means outside. Our prompt had invited this: it allowed a setting that was "obvious from the place".
+
+Reading the reasons exposed a second fault that every automatic check had passed. The text said the substation robot "lacks the listed setting Outdoor", although it is listed for outdoor use. Our own phrase, "Listed setting: Outdoor", had confused the model.
+
+**4. Solutions considered.** Reword the prompt only (still depends on the model), treat all settings as preferences (weakens a real condition), or **check in code that the user mentioned it**.
+
+**5. Implemented solution.** Code keeps a setting only if the request contains words for it, and *luar bandar* does not count. The confusing phrase became a full sentence: "Made for outdoor use, not indoor use". See `texts.py` and `graph.py`.
+
+**6. Verification.** Tests cover both failed requests and three where the setting is stated. *Add the rerun result here.*
+
+**7. Lessons learned.** If a rule matters, enforce it in code. Show users how they were understood, because that made the fault visible. And a green check only covers what it checks: only reading found the false sentence.
+
+**8. Interview explanation**
+> "The model filled in a condition nobody had stated. It called a rural clinic 'outdoor', apparently because the Malay word for rural contains 'outside'. The right product was found but marked as a partial match. We now check in code that the user actually mentioned the setting. Reading the outputs also showed a false sentence that all our automatic checks had passed, so I don't rely on scores alone."
+
+**Try it:** ask for "robot untuk klinik di luar bandar" and check "What I understood".
 
 ---
 
@@ -446,23 +470,15 @@ Argon2 password hashes, secrets only in `.env`, no request bodies in logs, and v
 ## F. Testing
 
 ### How did you test it, and what are the limits?
-There are 140 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
+There are 146 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
 A scripted stand-in replaces Gemini in tests, so every branch can be forced. A separate command asks 33 real questions and checks the outcome, language and page.
-**Results so far:** 31 of 33 questions passed every check, and both misses were safe refusals.
+**Results so far:** documents 31 of 33, then 33 of 33 after one prompt fix. Recommendations: the right first product in 20 of 20, with 2 wrongly marked partial.
 **Limits:** no load test. The question set is small and was written by the assistant, and a person must still confirm that each sentence is supported.
-> "We have automated tests against a real database, tests on the official documents, and we broke things on purpose: cancelled an upload, killed the server mid-job, stopped the database. On 33 real questions, 31 passed and the other two were safe refusals. What we haven't tested is load."
+> "We have automated tests against a real database, tests on the official documents, and we broke things on purpose: cancelled an upload, killed the server mid-job, stopped the database. On real questions it did well, but the sets are small and we also read the answers, which caught faults the checks missed. What we haven't tested is load."
 
 ### What would you improve before production?
 HTTPS, single sign-on with MFA, a durable queue, malware scanning, backups with practised restores, separate database roles, and a model arrangement that suits government data.
 > "Identity and data handling first, then resilience: backups, a proper job queue and monitoring."
-
-## Not yet answerable
-
-Answers will be written from the real implementation, not in advance.
-
-| Question | Expected |
-|---|---|
-| How well does the recommender understand real requests? | After the first `eval-recommend` run |
 
 ---
 

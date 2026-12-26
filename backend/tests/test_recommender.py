@@ -255,3 +255,26 @@ def test_scenario_file_is_consistent():
     cases = json.loads((REPO_ROOT / "backend/evals/recommendations.json").read_text(encoding="utf-8"))["cases"]
     assert len({c["id"] for c in cases}) == len(cases)
     assert {c["first"] for c in cases if "first" in c} == set(BY_ID)
+
+
+def test_related_purposes_go_both_ways():
+    for a in PRODUCTS:
+        for b in PRODUCTS:
+            assert bool(set(a.related_tags) & set(b.primary_tags)) == bool(set(b.related_tags) & set(a.primary_tags))
+
+
+@pytest.mark.parametrize(
+    ("request_text", "guess", "kept"),
+    [
+        ("We need to read gauges in electrical substations.", "indoor", None),
+        ("Konsultasi video kepada penduduk di kawasan luar bandar", "outdoor", None),
+        ("Patrol the outdoor perimeter of our depot", "outdoor", "outdoor"),
+        ("Rondaan malam di dalam bangunan pejabat", "indoor", "indoor"),
+        ("Rondaan di luar bangunan", "outdoor", "outdoor"),
+    ],
+)
+def test_guessed_setting_is_ignored(public, db, request_text, guess, kept):
+    llm = FakeLlm(reading(tags=["equipment_inspection"], setting=guess), reasons())
+    send(public, llm, request_text)
+    details = db.scalars(select(QueryLog)).one().details
+    assert details["needs"]["setting"] == kept and bool(details["notes"]) == (kept is None)
