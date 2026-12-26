@@ -101,7 +101,7 @@ def build_graph(llm: Llm, products: list[Product]):
                     "product_id": m.product.id,
                     "match": "exact" if m.exact else "partial",
                     "facts": texts.facts(m.product, spoken),
-                    "lacks": [texts.shortfall(r, m, needs, spoken) for r in m.unmet],
+                    "shortfalls_listed_by_the_portal": [texts.shortfall(r, m, needs, spoken) for r in m.unmet],
                 }
                 for m in matches
             ],

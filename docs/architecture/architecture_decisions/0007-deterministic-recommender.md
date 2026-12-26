@@ -1,6 +1,6 @@
 # ADR 0007: Code ranks products; the model reads and explains
 
-**Status:** Accepted. Built. The rules are tested; in the first run with Gemini, the first product was right in 20 of 20 cases.
+**Status:** Accepted. Built. The rules are tested; in the latest run with Gemini, the first product was right in 23 of 23 cases.
 **Date:** 26 December 2026
 
 ## Context and problem
@@ -45,4 +45,4 @@ Tags and weights are judgements. Tags sit in `data/product_tags.json`. For a req
 
 ## Verification
 
-Rule tests, plus 28 scenarios in `backend/evals/recommendations.json` that cover all 18 products. Revisit if the catalogue grows beyond manual tagging.
+Rule tests, plus 30 scenarios in `backend/evals/recommendations.json` that cover all 18 products. Revisit if the catalogue grows beyond manual tagging.

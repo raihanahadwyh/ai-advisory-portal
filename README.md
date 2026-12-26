@@ -99,7 +99,7 @@ Tests need the `portal_test` database, which they empty. The four tests on the o
 docker compose exec backend python -m app.cli eval
 ```
 
-This asks 33 questions in both languages, including some that should be declined, and reports correct outcomes, languages and pages. `eval-recommend` does the same with 28 needs. Add `--show` to print every answer. Both use your Gemini quota.
+This asks 33 questions in both languages, including some that should be declined, and reports correct outcomes, languages and pages. `eval-recommend` does the same with 30 needs. Add `--show` to print every answer. Both use your Gemini quota.
 
 ## Tools
 

@@ -1,5 +1,5 @@
 {
- "version": "2026-12-26.2",
+ "version": "2026-12-26.3",
  "note": "Drafted by the AI assistant from the catalogue. Needs human review.",
  "cases": [
   {
@@ -254,6 +254,22 @@
    "id": "not-covered-en",
    "language": "en",
    "need": "We need a machine that cooks meals for prisoners.",
+   "status": "no_match",
+   "includes": [],
+   "excludes": []
+  },
+  {
+   "id": "not-covered-ms",
+   "language": "ms",
+   "need": "Kami perlukan robot untuk memotong rumput di taman awam.",
+   "status": "no_match",
+   "includes": [],
+   "excludes": []
+  },
+  {
+   "id": "not-covered-translate-en",
+   "language": "en",
+   "need": "We want software that turns speeches into sign language during live events.",
    "status": "no_match",
    "includes": [],
    "excludes": []

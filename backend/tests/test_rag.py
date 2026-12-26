@@ -295,3 +295,21 @@ def test_daily_limit_is_not_retried():
     with pytest.raises(AiError, match="daily limit"):
         with_retries(call, waits=(1, 2), sleep=lambda _: None)
     assert len(seen) == 1
+
+
+def _evidence(*texts):
+    return [Evidence(n, 1, "D", n, n, text, 1 - n / 100) for n, text in enumerate(texts, 1)]
+
+
+def test_citations_are_limited_and_must_contain_the_figure():
+    evidence = _evidence("no number", "5,000 start-ups", "5,000 firms", "875,000 firms", "5,000 more", "5,000 again")
+    [good], _ = check_statements(
+        [DraftStatement(text="The aim is 5,000.", evidence=[1, 2, 3, 4, 5, 6])], evidence, "en"
+    )
+    assert good.evidence == [2, 3, 5]
+
+
+def test_every_figure_keeps_a_source():
+    evidence = _evidence("80 a", "80 b", "80 c", "2025 d")
+    [good], _ = check_statements([DraftStatement(text="80 by 2025.", evidence=[1, 2, 3, 4])], evidence, "en")
+    assert good.evidence == [1, 2, 3, 4]

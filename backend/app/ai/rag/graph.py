@@ -19,6 +19,7 @@ from app.ai.rag.retrieval import Evidence
 from app.ai.workflow import Trace, call_model, figures, timed
 
 MAX_ATTEMPTS = 2
+MAX_CITATIONS = 3  # for each statement
 
 
 class GuardDecision(BaseModel):
@@ -143,5 +144,15 @@ def check_statements(
         if missing := figures(statement.text) - supported:
             problems.append(f"These figures are not in the cited evidence: {', '.join(sorted(missing))}.")
             continue
-        good.append(DraftStatement(text=statement.text.strip(), evidence=cited))
+        good.append(DraftStatement(text=statement.text.strip(), evidence=_strongest(statement.text, cited, evidence)))
     return good, problems
+
+
+def _strongest(text: str, cited: list[int], evidence: list[Evidence]) -> list[int]:
+    """Keep a few useful citations. If the statement has figures, a page containing none of them is dropped."""
+    wanted = figures(text)
+    if wanted:
+        cited = [n for n in cited if wanted & figures(evidence[n - 1].text)]
+    few = cited[:MAX_CITATIONS]  # evidence is numbered from the closest match
+    covered = set().union(*(figures(evidence[n - 1].text) for n in few))
+    return few if wanted <= covered else cited

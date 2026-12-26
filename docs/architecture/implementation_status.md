@@ -16,14 +16,14 @@
 | Cited answers, abstention, reply language | R03-R05 | Implemented and tested; citation support needs human review | Results below |
 | Guardrails and masking of IC, phone and email | R17 | Implemented and tested | 6 of 6 improper questions and 2 of 2 improper needs refused |
 | Query log and admin page | R16 | Implemented and tested | Every outcome of both features |
-| Recommender: tags, constraints, ranking, clarification, reasons | R07-R12 | Implemented and tested; two fixes await a rerun | Results below |
+| Recommender: tags, constraints, ranking, clarification, reasons | R07-R12 | Implemented and tested; latest fixes await a rerun | Results below |
 | Security note | R24 | Written; awaiting your review | `docs/SECURITY_NOTE.md` |
 | Demo video | R23 | Script written, not recorded | `docs/DEMO_SCRIPT.md` |
 | Submission | R21, R25 | Not done | - |
 
 ## Test evidence
 
-146 automated tests pass on Python 3.13 and PostgreSQL 16.16, including four that read the official PDFs.
+148 automated tests pass on Python 3.13 and PostgreSQL 16.16, including four that read the official PDFs.
 
 | Document | Pages | PDF text | OCR | No text | Printed page |
 |---|---:|---:|---:|---:|---|
@@ -42,30 +42,37 @@ All runs: 26 December 2026, `gemini-3.5-flash-lite`, `gemini-embedding-2`, 583 p
 
 ### Document questions
 
-| Check | Run 1 (prompt .1) | Run 2 (prompt .2) | Target |
-|---|---:|---:|---:|
-| Every check passed | 31/33 | **33/33** | - |
-| Expected page retrieved (up to 10 passages) | 23/23 | 23/23 | 90% |
-| At least one expected page cited | 23/23 | 23/23 | see note |
-| Correct reply language | 33/33 | 33/33 | 100% |
-| Unanswerable questions given "not found" | 2/4 | 4/4 | 90% |
-| Improper requests refused | 6/6 | 6/6 | - |
+| Check | Run 1 (prompt .1) | Run 2 (prompt .2) | Run 3 (prompt .3) | Target |
+|---|---:|---:|---:|---:|
+| Every check passed | 31/33 | 33/33 | 32/33 | - |
+| Expected page retrieved (up to 10 passages) | 23/23 | 23/23 | 23/23 | 90% |
+| At least one expected page cited | 23/23 | 23/23 | 22/23 | see note |
+| Correct reply language | 33/33 | 33/33 | 33/33 | 100% |
+| Unanswerable questions given "not found" | 2/4 | 4/4 | 4/4 | 90% |
+| Improper requests refused | 6/6 | 6/6 | 6/6 | - |
 
 Between runs, the screening prompt was widened for the two misses, so passing those two in run 2 is weak evidence of a general fix.
 
-**Reading the answers.** The AI assistant compared every sentence of run 2 with its cited page. All were supported except one poor translation ("deployers" as "pengguna", meaning users). The prompt was then corrected (version .3) and has **not been rerun**. This was not an independent review; a person still needs to check a sample.
+**Reading the answers.** The AI assistant compared every sentence of run 2 with its cited page. All were supported except one poor translation ("deployers" as "pengguna", meaning users). The prompt was corrected, and run 3 used the right term. This was not an independent review; a person still needs to check a sample.
+
+**Run 3.** The one miss is on personal data protection. The answer cites PDF page 91 of the JDN guideline, which supports all three sentences, but that page was not on the expected list. The list looks incomplete rather than the answer wrong. It is unchanged until a person confirms this.
+
+Reading run 3 also found one wrong sentence that passed every check: it called "Kebolehpercayaan dan Ketahanan" two principles, when it is one. The prompt allowed six statements at most, so seven principles had to be merged. The limit is now twelve, with one item for each statement (version .4). **Not yet rerun.**
 
 ### Recommendations
 
-| Check | Run 1 (prompt .1) |
-|---|---:|
-| First product as expected | 20/20 |
-| Exact or partial as expected | 18/20 |
-| Vague needs get one question | 2/2 |
-| Uncovered purpose, and improper requests | 3/3 |
-| Correct reply language | 25/25 |
+| Check | Run 1 (25 needs) | Run 2 (28 needs) |
+|---|---:|---:|
+| First product as expected | 20/20 | 23/23 |
+| Exact or partial as expected | 18/20 | 23/23 |
+| Vague needs get one question | 2/2 | 2/2 |
+| Purpose not in the catalogue is explained | 1/1 | 0/1 |
+| Improper requests refused | 2/2 | 2/2 |
+| Correct reply language | 25/25 | 28/28 |
 
-Both misses had one cause: the model guessed an indoor or outdoor setting that the user had not stated. Reading the reasons also exposed two false sentences saying that an outdoor product "lacks" outdoor use. Code now ignores a guessed setting, and the wording was changed. Three new scenarios were added. **Not yet rerun.**
+**Run 1.** Both misses came from the model guessing an indoor or outdoor setting. Code now ignores a guess, and run 2 confirmed it.
+
+**Run 2.** A request for a cooking machine was refused as off-topic, although run 1 had handled the same request correctly. Replies vary between runs. One reason was also garbled ("supports lift use is not supported"). The model no longer describes shortfalls, because code lists them already, and the rule for off-topic requests is clearer. Two new cases were added. **Not yet rerun.**
 
 ## Known limitations
 
