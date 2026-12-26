@@ -23,8 +23,9 @@ ai_requests = AttemptLimiter(limit=get_settings().ai_requests_per_minute, window
 
 
 def run_workflow(db: Session, llm: Llm, embedder: Embedder, question: str, trace: Trace) -> QaState:
-    floor = get_settings().min_similarity
-    graph = build_graph(llm, embedder, lambda vector, language: search(db, vector, embedder.name, language, floor))
+    settings = get_settings()
+    floor = settings.min_similarity
+    graph = build_graph(llm, embedder, lambda vector, language: search(db, vector, settings.index_id, language, floor))
     return graph.invoke({"question": question, "trace": trace})
 
 

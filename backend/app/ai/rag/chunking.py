@@ -3,7 +3,6 @@
 import re
 from collections import Counter
 
-MAX_CHARACTERS = 1200
 OVERLAP = 150
 MIN_CHARACTERS = 40  # shorter pieces are stray labels
 _EDGE_LINES = 3
@@ -32,10 +31,10 @@ def remove_edge_lines(text: str, repeated: set[str]) -> str:
     )
 
 
-def split_page(text: str) -> list[str]:
+def split_page(text: str, limit: int) -> list[str]:
     pieces, start = [], 0
     while start < len(text):
-        end = len(text) if len(text) - start <= MAX_CHARACTERS else _best_break(text, start)
+        end = len(text) if len(text) - start <= limit else _best_break(text, start, limit)
         pieces.append(text[start:end].strip())
         if end == len(text):
             break
@@ -45,11 +44,11 @@ def split_page(text: str) -> list[str]:
     return [piece for piece in pieces if len(piece) >= MIN_CHARACTERS]
 
 
-def _best_break(text: str, start: int) -> int:
+def _best_break(text: str, start: int, limit: int) -> int:
     """Prefer the last sentence end, then line end, then space, in the second half of the window."""
-    window = text[start : start + MAX_CHARACTERS]
+    window = text[start : start + limit]
     for pattern in (r"[.!?]\s", r"\n", r"\s"):
-        ends = [m.end() for m in re.finditer(pattern, window) if m.end() > MAX_CHARACTERS // 2]
+        ends = [m.end() for m in re.finditer(pattern, window) if m.end() > limit // 2]
         if ends:
             return start + ends[-1]
-    return start + MAX_CHARACTERS
+    return start + limit

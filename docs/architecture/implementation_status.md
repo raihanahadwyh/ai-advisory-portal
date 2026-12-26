@@ -12,7 +12,7 @@
 | Secrets kept out of Git | R18 | Implemented and tested | `.gitignore`, `.env.example`, history scan |
 | Request IDs, JSON logs, health check, safe errors | - | Implemented and tested | API tests and outage checks |
 | Setup guide and Docker Compose | R22 | Implemented but not fully tested | You ran the foundation with `docker compose up --build` on your computer and uploaded all four PDFs. This version still needs the same run |
-| Chunking, embeddings, search | R02, R06 | Implemented but not fully tested | Automated tests; all four PDFs indexed (1,025 passages) with a stand-in service. Not yet run against Gemini |
+| Chunking, embeddings, search | R02, R06 | Implemented but not fully tested | Automated tests; all four PDFs indexed (583 passages) with a stand-in service. The first real run indexed 995 of 1,025 passages under the old settings, then reached the free daily limit; settings since changed |
 | Cited answers, abstention, reply language | R03-R05 | Implemented but not fully tested | Rules tested with a scripted model. **Answer quality is unknown until the evaluation runs** |
 | Guardrails and masking of IC, phone and email | R17 | Implemented but not fully tested | Refusal paths and masking tested; Gemini's judgement is not |
 | Query log and admin page | R16 | Implemented and tested for questions | Every outcome type; public user blocked |
@@ -21,7 +21,7 @@
 
 ## Test evidence
 
-84 automated tests pass on Python 3.13 and PostgreSQL 16.16, including four that read the official PDFs.
+86 automated tests pass on Python 3.13 and PostgreSQL 16.16, including four that read the official PDFs.
 
 | Document | Pages | PDF text | OCR | No text | Printed page |
 |---|---:|---:|---:|---:|---|

@@ -80,7 +80,9 @@ docker compose exec backend python -m app.cli index
 
 **Or in the browser:** sign in as Admin, open **Documents** and upload them. The largest is 258 MB.
 
-Indexing makes about 1,025 passages searchable. If it reaches a usage limit it waits and retries, and running it again continues where it stopped.
+Indexing takes about 10 minutes, because it is paced to stay within the free per-minute limit. If it stops at a limit, run it again later and it continues.
+
+**Free-tier limits.** The defaults were chosen to fit figures reported for late 2026: 500 Flash-Lite requests and 1,000 embeddings a day. Indexing uses 583 embeddings. Each question uses two Flash-Lite requests and one embedding. Check your own limits in Google AI Studio.
 
 ## Test
 
@@ -107,7 +109,7 @@ This asks 33 questions in both languages, including some that should be declined
 | Backend | FastAPI, SQLAlchemy, Alembic, Pydantic |
 | Database | PostgreSQL 16, pgvector |
 | PDF text and OCR | pypdfium2, Tesseract |
-| Language model and embeddings | Gemini (`gemini-3.8-flash`, `gemini-embedding-001`) |
+| Language model and embeddings | Gemini (`gemini-3.5-flash-lite`, `gemini-embedding-2`) |
 | AI workflows | LangGraph |
 
 Built with help from an AI coding assistant, as the brief allows.

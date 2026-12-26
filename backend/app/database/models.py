@@ -96,7 +96,7 @@ class DocumentChunk(Base):
     language: Mapped[str | None] = mapped_column(String(2))
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(768))  # null until embedded
-    embedding_model: Mapped[str | None] = mapped_column(String(100))
+    index_id: Mapped[str | None] = mapped_column(String(100))  # embedding model and passage size
 
 
 class QueryLog(Base):

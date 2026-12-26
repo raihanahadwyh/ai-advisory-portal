@@ -14,6 +14,7 @@ os.environ.update(
     PUBLIC_PASSWORD="public-test-password",
     STORAGE_DIR=tempfile.mkdtemp(),
     MAX_UPLOAD_MB="1",
+    EMBEDDING_TOKENS_PER_MINUTE="0",
     GEMINI_API_KEY="",  # tests never call the real service
 )
 

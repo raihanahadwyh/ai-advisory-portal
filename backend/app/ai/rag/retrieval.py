@@ -24,7 +24,7 @@ class Evidence:
 
 
 def search(
-    db: Session, vector: Sequence[float], model: str, language: Language, min_similarity: float
+    db: Session, vector: Sequence[float], index_id: str, language: Language, min_similarity: float
 ) -> list[Evidence]:
     """Take the best passages in the user's language, plus some in the other.
 
@@ -32,19 +32,19 @@ def search(
     of the same page; separate lists keep room for other documents.
     """
     same = DocumentChunk.language == language
-    found = _nearest(db, vector, model, same, SAME_LANGUAGE)
-    found += _nearest(db, vector, model, or_(~same, DocumentChunk.language.is_(None)), OTHER_LANGUAGE)
+    found = _nearest(db, vector, index_id, same, SAME_LANGUAGE)
+    found += _nearest(db, vector, index_id, or_(~same, DocumentChunk.language.is_(None)), OTHER_LANGUAGE)
     return sorted((e for e in found if e.similarity >= min_similarity), key=lambda e: -e.similarity)
 
 
-def _nearest(db: Session, vector: Sequence[float], model: str, condition, limit: int) -> list[Evidence]:
+def _nearest(db: Session, vector: Sequence[float], index_id: str, condition, limit: int) -> list[Evidence]:
     distance = DocumentChunk.embedding.cosine_distance(vector)
     rows = db.execute(
         select(DocumentChunk, Document.name, distance)
         .join(Document)
         .where(
             Document.status == DocumentStatus.INDEXED,
-            DocumentChunk.embedding_model == model,  # vectors from different models are not comparable
+            DocumentChunk.index_id == index_id,  # vectors from different models are not comparable
             condition,
         )
         .order_by(distance, DocumentChunk.id)

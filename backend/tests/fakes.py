@@ -10,7 +10,7 @@ from app.ai.rag.graph import Draft, GuardDecision
 class FakeEmbedder:
     """Similar words give similar vectors, which is enough to test search."""
 
-    name = "gemini-embedding-001"
+    name = "fake-embedder"
 
     def __init__(self, fail_after=None):
         self.calls, self.fail_after, self.fail_with = 0, fail_after, None
@@ -21,7 +21,7 @@ class FakeEmbedder:
             vector[zlib.crc32(word.encode()) % 768] += 1
         return vector if any(vector) else [1.0] * 768
 
-    def embed_documents(self, texts):
+    def embed_documents(self, title, texts):
         if self.fail_after is not None and self.calls >= self.fail_after:
             raise self.fail_with
         self.calls += 1

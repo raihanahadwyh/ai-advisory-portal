@@ -28,7 +28,7 @@ Whole PDFs in the prompt; fine-tuning; retrieval. For PDF text: PyMuPDF, pypdfiu
 
 ## Selected approach
 
-Extract each page with pypdfium2. If it has fewer than 100 letters and digits, or a broken font map, run Tesseract on that page only. Keep the OCR text if its confidence is at least 60 and it found more. Store the PDF page, printed page and method for every page. Chunks of up to 1,200 characters never cross pages. Search takes six passages in the user's language and four in the other, so the two MyDIGITAL editions cannot crowd out everything else.
+Extract each page with pypdfium2. If it has fewer than 100 letters and digits, or a broken font map, run Tesseract on that page only. Keep the OCR text if its confidence is at least 60 and it found more. Store the PDF page, printed page and method for every page. Chunks of up to 2,400 characters (about one page) never cross pages. Search takes six passages in the user's language and four in the other, so the two MyDIGITAL editions cannot crowd out everything else.
 
 ## Technical justification
 

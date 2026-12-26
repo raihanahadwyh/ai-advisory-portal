@@ -19,7 +19,14 @@ from app.core.config import REPO_ROOT, get_settings
 from app.core.errors import AppError
 from app.database.models import Document, DocumentChunk, DocumentStatus, User
 from app.database.session import new_session
-from app.services.documents import BUSY, chunk_progress, process_document, reset_for_processing, store_upload
+from app.services.documents import (
+    BUSY,
+    chunk_progress,
+    mark_outdated,
+    process_document,
+    reset_for_processing,
+    store_upload,
+)
 from app.services.questions import run_workflow, to_answer
 from app.services.users import seed_accounts
 
@@ -38,6 +45,7 @@ def index(folder: Path) -> int:
                 print(f"Added {document.name}")
             except AppError as exc:
                 print(f"{path.name}: {exc.message}")
+        mark_outdated(db)
         documents = db.scalars(select(Document).order_by(Document.id)).all()
     if not documents:
         print(f"No PDFs found in {folder}, and none uploaded.")
@@ -56,11 +64,14 @@ def index(folder: Path) -> int:
                 reset_for_processing(db, document.id)
         job = threading.Thread(target=process_document, args=(document.id,))
         job.start()
+        shown = None
         while job.is_alive():
             job.join(5)
             with new_session() as db:
                 done, total = chunk_progress(db).get(document.id, (0, 0))
-            print(f"  {document.name}: {done} of {total or '?'} passages", flush=True)
+            if total and (done, total) != shown:
+                print(f"  {document.name}: {done} of {total} passages", flush=True)
+                shown = (done, total)
         with new_session() as db:
             result = db.get_one(Document, document.id)
             print(f"{result.status.upper()}: {result.name}{'. ' + result.error if result.error else ''}")
@@ -110,7 +121,8 @@ def evaluate(pause: float, only: str | None) -> int:
                 totals.setdefault(name, []).append(passed)
             wrong = [name for name, passed in checks.items() if not passed]
             seconds = time.perf_counter() - started
-            print(f"{'FAIL' if wrong else 'ok  '} {case['id']:22} {answer.status:10} {seconds:5.1f}s")
+            best = max((item["similarity"] for item in trace.evidence), default=0)
+            print(f"{'FAIL' if wrong else 'ok  '} {case['id']:22} {answer.status:10} {seconds:5.1f}s  best {best:.2f}")
             if wrong:
                 pages = sorted((c.document[:40], c.pdf_page) for c in answer.citations)
                 text = answer.message or " ".join(s.text for s in answer.statements)
@@ -134,7 +146,7 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("index", help="index the official PDFs")
     evaluation = commands.add_parser("eval", help="run the evaluation questions")
-    evaluation.add_argument("--pause", type=float, default=6, help="seconds between questions, for free-tier limits")
+    evaluation.add_argument("--pause", type=float, default=8, help="seconds between questions, for free-tier limits")
     evaluation.add_argument("--only", help="run cases whose ID contains this text")
     arguments = parser.parse_args()
     if arguments.command == "index":

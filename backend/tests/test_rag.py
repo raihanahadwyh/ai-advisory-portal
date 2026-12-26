@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.ai.gemini import AiError, InvalidOutput, with_retries
 from app.ai.language import detect_language
-from app.ai.rag.chunking import MAX_CHARACTERS, remove_edge_lines, repeated_edge_lines, split_page
+from app.ai.rag.chunking import remove_edge_lines, repeated_edge_lines, split_page
 from app.ai.rag.graph import DraftStatement, check_statements
 from app.ai.rag.retrieval import Evidence, search
 from app.api.questions import ai_services
@@ -176,12 +176,24 @@ def test_indexing_continues_where_it_stopped(admin, db, monkeypatch):
 
 def test_other_models_and_unfinished_documents_are_never_searched(indexed, db):
     vector = FakeEmbedder().embed_question("target cloud usage government")
-    assert search(db, vector, "gemini-embedding-001", "en", 0.1)
-    assert search(db, vector, "another-model", "en", 0.1) == []
+    assert search(db, vector, service.get_settings().index_id, "en", 0.1)
+    assert search(db, vector, "another-model:2400", "en", 0.1) == []
     for document in db.scalars(select(Document)):
         document.status = "failed"
     db.commit()
-    assert search(db, vector, "gemini-embedding-001", "en", 0.1) == []
+    assert search(db, vector, service.get_settings().index_id, "en", 0.1) == []
+
+
+def test_changed_index_settings_cause_a_rebuild_without_reading_the_pdf_again(indexed, db, monkeypatch):
+    monkeypatch.setattr(service.get_settings(), "chunk_characters", 80)
+    service.mark_outdated(db)
+    documents = indexed.get("/api/documents").json()
+    assert {d["status"] for d in documents} == {"extracted"} and {d["chunks_indexed"] for d in documents} == {0}
+    monkeypatch.setattr(service, "extract_pages", lambda *a, **k: pytest.fail("must not extract again"))
+    for document in documents:
+        indexed.post(f"/api/documents/{document['id']}/process")
+    assert {d["status"] for d in indexed.get("/api/documents").json()} == {"indexed"}
+    assert set(db.scalars(select(DocumentChunk.index_id))) == {"gemini-embedding-2:80"}
 
 
 def test_processing_an_indexed_document_again_rebuilds_it(indexed, db):
@@ -207,10 +219,10 @@ def test_document_without_text_is_not_called_searchable(admin, monkeypatch):
 
 def test_split_covers_the_text_within_the_limit():
     text = " ".join(f"Sentence number {n} ends here." for n in range(200))
-    pieces = split_page(text)
-    assert all(len(p) <= MAX_CHARACTERS for p in pieces)
+    pieces = split_page(text, 1200)
+    assert all(len(p) <= 1200 for p in pieces)
     assert all(f"number {n} ends" in " ".join(pieces) for n in range(200))
-    assert "".join(split_page("x" * 3000)).count("x") >= 3000
+    assert "".join(split_page("x" * 3000, 1200)).count("x") >= 3000
 
 
 def test_headers_are_removed_but_body_lines_stay():
@@ -268,3 +280,18 @@ def test_network_fault_recovers():
         return reply
 
     assert with_retries(call, waits=(1,), sleep=lambda _: None) == "ok"
+
+
+def test_daily_limit_is_not_retried():
+    """Error body as Google sends it. Waiting a minute cannot help with a daily limit."""
+    details = {"error": {"message": "quota", "details": [{"violations": [
+        {"quotaId": "EmbedContentRequestsPerDayPerProjectPerModel-FreeTier", "quotaValue": "1000"}]}]}}  # fmt: skip
+    seen = []
+
+    def call():
+        seen.append(1)
+        raise errors.APIError(429, details)
+
+    with pytest.raises(AiError, match="daily limit"):
+        with_retries(call, waits=(1, 2), sleep=lambda _: None)
+    assert len(seen) == 1

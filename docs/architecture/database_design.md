@@ -41,7 +41,7 @@ One row per PDF page; deleted with its document.
 This table is an addition to plan revision 2.1. It records how each page was read, and lets chunk settings change without running OCR again.
 
 ### document_chunks
-A searchable passage within one page. `document_id`, `pdf_page`, `printed_page`, `chunk_index`, `language` (detected for each passage, because the Malay MyDIGITAL file contains some English), `text`, `embedding` (768 numbers, empty until embedded) and `embedding_model`.
+A searchable passage within one page. `document_id`, `pdf_page`, `printed_page`, `chunk_index`, `language` (detected for each passage, because the Malay MyDIGITAL file contains some English), `text`, `embedding` (768 numbers, empty until embedded) and `index_id` (embedding model and passage size, so incompatible passages are never compared).
 
 ### query_logs
 One row per question, whatever the outcome: time, user, masked question, answer, sources, language, `status` (`answered`, `not_found`, `refused`, `error`), model, duration and request ID. `details` holds each workflow stage with its time, the passages found, rejected statements, token counts and the prompt version. Recommendations will use the same table with a different `kind`.

@@ -12,7 +12,7 @@ from app.core.errors import install_error_handlers
 from app.core.logging import RequestLogMiddleware, configure_logging
 from app.database.session import new_session
 from app.schemas.api import HealthOut
-from app.services.documents import fail_interrupted
+from app.services.documents import fail_interrupted, mark_outdated
 from app.services.users import seed_accounts
 
 
@@ -22,6 +22,7 @@ async def lifespan(app: FastAPI):
     with new_session() as db:
         seed_accounts(db, get_settings())
         fail_interrupted(db)
+        mark_outdated(db)
     logging.getLogger("app").info("started", extra={"environment": get_settings().app_env})
     yield
 

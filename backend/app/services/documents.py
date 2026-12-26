@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import re
+import time
 import uuid
 from pathlib import Path
 from typing import BinaryIO
@@ -104,6 +105,7 @@ def process_document(document_id: int, ocr: OcrEngine | None = None, embedder: E
         try:
             if not _exists(db, DocumentPage, document_id):
                 _extract(db, document, ocr or TesseractEngine(settings.ocr_languages, settings.ocr_timeout_seconds))
+            _drop_outdated_chunks(db, document_id)
             if not _exists(db, DocumentChunk, document_id):
                 _create_chunks(db, document)
             if embedder is None and settings.gemini_api_key is None:
@@ -117,10 +119,10 @@ def process_document(document_id: int, ocr: OcrEngine | None = None, embedder: E
             log.info("document processed", extra={"document_id": document_id, "status": str(document.status)})
         except Exception as exc:
             db.rollback()
-            log.exception("document processing failed", extra={"document_id": document_id})
-            if isinstance(exc, AiError):
+            if isinstance(exc, AiError):  # expected, and already logged
                 message = f"Indexing stopped: {exc} Finished parts are kept; process it again to continue."
             else:
+                log.exception("document processing failed", extra={"document_id": document_id})
                 message = str(exc) if isinstance(exc, PdfError) else "Processing failed. See the server log."
             db.execute(
                 update(Document).where(Document.id == document_id).values(status=DocumentStatus.FAILED, error=message)
@@ -161,13 +163,23 @@ def _extract(db: Session, document: Document, ocr: OcrEngine) -> None:
     db.commit()
 
 
+def _drop_outdated_chunks(db: Session, document_id: int) -> None:
+    """Passages made with other settings cannot be mixed with new ones. Page text is kept, so OCR is not repeated."""
+    chunks = DocumentChunk.document_id == document_id
+    outdated = DocumentChunk.index_id.is_distinct_from(get_settings().index_id)
+    if db.scalar(select(DocumentChunk.id).where(chunks, outdated).limit(1)) is not None:
+        db.execute(delete(DocumentChunk).where(chunks))
+        db.commit()
+
+
 def _create_chunks(db: Session, document: Document) -> None:
+    settings = get_settings()
     pages = db.scalars(
         select(DocumentPage).where(DocumentPage.document_id == document.id).order_by(DocumentPage.pdf_page)
     ).all()
     repeated = repeated_edge_lines([page.text for page in pages])
     for page in pages:
-        for index, piece in enumerate(split_page(remove_edge_lines(page.text, repeated))):
+        for index, piece in enumerate(split_page(remove_edge_lines(page.text, repeated), settings.chunk_characters)):
             db.add(
                 DocumentChunk(
                     document_id=document.id,
@@ -176,6 +188,7 @@ def _create_chunks(db: Session, document: Document) -> None:
                     chunk_index=index,
                     language=detect_language(piece),
                     text=piece,
+                    index_id=settings.index_id,
                 )
             )
     db.flush()
@@ -187,14 +200,17 @@ def _create_chunks(db: Session, document: Document) -> None:
 def _embed_chunks(db: Session, document_id: int, embedder: Embedder, batch_size: int) -> None:
     """Commit after each batch, so an interruption loses at most one."""
     name = db.scalar(select(Document.name).where(Document.id == document_id))
-    pending = select(DocumentChunk).where(
-        DocumentChunk.document_id == document_id, DocumentChunk.embedding_model.is_distinct_from(embedder.name)
-    )
+    pending = select(DocumentChunk).where(DocumentChunk.document_id == document_id, DocumentChunk.embedding.is_(None))
+    budget = get_settings().embedding_tokens_per_minute
     while batch := db.scalars(pending.order_by(DocumentChunk.id).limit(batch_size)).all():
-        vectors = embedder.embed_documents([f"{name}\n\n{chunk.text}" for chunk in batch])
+        started = time.monotonic()
+        vectors = embedder.embed_documents(name, [chunk.text for chunk in batch])
         for chunk, vector in zip(batch, vectors, strict=True):
-            chunk.embedding, chunk.embedding_model = vector, embedder.name
+            chunk.embedding = vector
         db.commit()
+        if budget and len(batch) == batch_size:  # more to come, so stay under the per-minute limit
+            tokens = sum(len(chunk.text) for chunk in batch) / 3.5  # a cautious estimate
+            time.sleep(max(0.0, 60 * tokens / budget - (time.monotonic() - started)))
 
 
 def fail_interrupted(db: Session) -> None:
@@ -209,9 +225,21 @@ def fail_interrupted(db: Session) -> None:
         log.warning("interrupted documents marked as failed", extra={"count": count})
 
 
+def mark_outdated(db: Session) -> None:
+    """After a change of embedding model or passage size, old indexes must not look searchable."""
+    outdated = select(DocumentChunk.document_id).where(DocumentChunk.index_id.is_distinct_from(get_settings().index_id))
+    db.execute(
+        update(Document)
+        .where(Document.status == DocumentStatus.INDEXED, Document.id.in_(outdated))
+        .values(status=DocumentStatus.EXTRACTED, error="The index settings changed. Continue to index it again.")
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+
+
 def chunk_progress(db: Session) -> dict[int, tuple[int, int]]:
-    """For each document: chunks embedded with the current model, and all chunks."""
-    current = func.count().filter(DocumentChunk.embedding_model == get_settings().embedding_model)
+    """For each document: chunks embedded with the current settings, and all chunks."""
+    current = func.count(DocumentChunk.embedding).filter(DocumentChunk.index_id == get_settings().index_id)
     rows = db.execute(select(DocumentChunk.document_id, current, func.count()).group_by(DocumentChunk.document_id))
     return {document_id: (done, total) for document_id, done, total in rows}
 

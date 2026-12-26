@@ -45,11 +45,15 @@ class Settings(BaseSettings):
 
     # AI provider. Without a key the portal runs, but documents are not searchable.
     gemini_api_key: SecretStr | None = None
-    llm_model: str = "gemini-3.8-flash"
-    embedding_model: str = "gemini-embedding-001"
+    # Defaults are chosen to fit the free tier. Reported limits, December 2026: Flash-Lite 500 requests
+    # a day (Flash only 20), and embeddings 1,000 texts a day, where every passage and question counts.
+    llm_model: str = "gemini-3.5-flash-lite"
+    embedding_model: str = "gemini-embedding-2"
     embedding_dimensions: int = 768  # fixed by the database column
     embedding_batch_size: int = 20
-    min_similarity: float = 0.5  # a coarse floor; the model still judges whether evidence answers the question
+    embedding_tokens_per_minute: int = 25_000  # free limit is about 30,000; set 0 to switch pacing off
+    chunk_characters: int = 2400  # about one page; the official documents give 583 passages
+    min_similarity: float = 0.3  # a coarse floor; the model still judges whether evidence answers the question
     ai_requests_per_minute: int = 10  # for each user
 
     @field_validator("gemini_api_key", mode="before")
@@ -68,6 +72,11 @@ class Settings(BaseSettings):
             if len(getattr(self, name).get_secret_value()) < 10:
                 raise ValueError(f"{name.upper()} must have at least 10 characters")
         return self
+
+    @property
+    def index_id(self) -> str:
+        """Stored with each passage. If it changes, old passages are no longer comparable and are rebuilt."""
+        return f"{self.embedding_model}:{self.chunk_characters}"
 
     @property
     def database_url(self) -> URL:

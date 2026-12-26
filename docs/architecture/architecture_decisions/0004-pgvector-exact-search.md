@@ -25,11 +25,11 @@ pgvector exact search; pgvector with an HNSW index; Qdrant or Chroma.
 
 ## Selected approach
 
-A vector column in PostgreSQL, compared exactly, with no index. Each chunk records its embedding model, and search ignores chunks from any other model.
+A vector column in PostgreSQL, compared exactly, with no index. Each chunk records an index ID (embedding model and chunk size). Search ignores chunks with any other ID, and changing either setting marks documents for re-indexing.
 
 ## Technical justification
 
-The official documents give 1,025 chunks, which is few. An approximate index would trade away accuracy, worth 25% of the marks, for speed that is not needed.
+The official documents give 583 chunks, which is few. An approximate index would trade away accuracy, worth 25% of the marks, for speed that is not needed.
 
 ## Security and safety
 

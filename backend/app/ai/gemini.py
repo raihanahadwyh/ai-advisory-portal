@@ -1,6 +1,7 @@
 """The only module that talks to Gemini. Everything else uses the two protocols below."""
 
 import logging
+import re
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -41,7 +42,7 @@ class Llm(Protocol):
 class Embedder(Protocol):
     name: str
 
-    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]: ...
+    def embed_documents(self, title: str, texts: Sequence[str]) -> list[list[float]]: ...
 
     def embed_question(self, text: str) -> list[float]: ...
 
@@ -55,6 +56,8 @@ def with_retries[Result](
             return call()
         except errors.APIError as exc:
             problem, retry = _describe(exc)
+            # The details name the limit that was reached. They hold no key or user text.
+            log.warning("AI service error", extra={"code": exc.code, "limits": _quota_ids(exc)})
         except httpx.HTTPError:
             problem, retry = "The AI service could not be reached.", True
         if not retry or attempt == len(waits):
@@ -65,8 +68,14 @@ def with_retries[Result](
     raise AssertionError("unreachable")
 
 
+def _quota_ids(exc: errors.APIError) -> list[str]:
+    return sorted(set(re.findall(r"'quotaId': '(\w+)", str(exc.details))))
+
+
 def _describe(exc: errors.APIError) -> tuple[str, bool]:
     if exc.code == 429:
+        if any("PerDay" in quota for quota in _quota_ids(exc)):
+            return "The AI service's daily limit has been reached. It resets at midnight Pacific time.", False
         return "The AI service's usage limit has been reached.", True
     if exc.code in (401, 403) or "api key" in str(exc.message).lower():
         return "The AI service rejected the API key.", False
@@ -104,17 +113,20 @@ class GeminiEmbedder:
     def __init__(self, client: genai.Client, model: str, dimensions: int):
         self.client, self.name, self.dimensions = client, model, dimensions
 
-    def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
-        # Free-tier limits reset each minute, so indexing waits longer than a user would.
-        return self._embed(texts, "RETRIEVAL_DOCUMENT", waits=(10, 20, 40, 60, 60))
+    def embed_documents(self, title: str, texts: Sequence[str]) -> list[list[float]]:
+        # Per-minute limits clear within a minute, so indexing waits longer than a user would.
+        return self._embed([f"title: {title} | text: {text}" for text in texts], waits=(10, 30, 60, 60))
 
     def embed_question(self, text: str) -> list[float]:
-        return self._embed([text], "RETRIEVAL_QUERY", waits=(1, 4))[0]
+        return self._embed([f"task: search result | query: {text}"], waits=(1, 4))[0]
 
-    def _embed(self, texts: Sequence[str], task: str, waits: Sequence[float]) -> list[list[float]]:
-        config = types.EmbedContentConfig(task_type=task, output_dimensionality=self.dimensions)
+    def _embed(self, texts: Sequence[str], waits: Sequence[float]) -> list[list[float]]:
+        # gemini-embedding-2 takes its task from these prefixes. Each text needs its own
+        # Content object; a plain list would be merged into one embedding.
+        contents = [types.Content(parts=[types.Part(text=text)]) for text in texts]
+        config = types.EmbedContentConfig(output_dimensionality=self.dimensions)
         response = with_retries(
-            lambda: self.client.models.embed_content(model=self.name, contents=list(texts), config=config), waits
+            lambda: self.client.models.embed_content(model=self.name, contents=contents, config=config), waits
         )
         vectors = [e.values or [] for e in response.embeddings or []]
         if len(vectors) != len(texts) or any(len(v) != self.dimensions for v in vectors):

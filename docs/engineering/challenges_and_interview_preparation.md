@@ -1,6 +1,6 @@
 # Engineering Challenges and Interview Preparation
 
-**Last updated:** 26 December 2026, after document Q&A was built.
+**Last updated:** 26 December 2026, after the first run against Gemini.
 **Update rule:** add an entry the same day something happens. Review everything before submission.
 
 ## How to use this honestly
@@ -31,6 +31,7 @@ An AI coding assistant wrote the code and ran the investigations below. The brie
 | 6 | "Page 39" and "page 49" were the same page | Fixed; citations show both |
 | 7 | The ready-made index could not legally be assumed shareable | Plan changed; local command built |
 | 8 | A document could be marked searchable while empty | Fixed and verified |
+| 9 | The free daily limit stopped indexing at 995 of 1,025 passages | Redesigned; awaiting a real run |
 
 ## Challenge 1: A PDF that looked fine contained no text
 
@@ -210,7 +211,7 @@ Our explanation is that the option passes data on without making the browser wai
 
 **5. Implemented solution.** Git ignores the PDFs, extracted text and indexes. `python -m app.cli index` builds the index locally and continues after an interruption.
 
-**6. Verification.** The repository contains none of the documents or their extracted pages. The command indexed all four PDFs with a stand-in service. It has not yet been run against Gemini.
+**6. Verification.** The repository contains none of the documents or their extracted pages. The command indexed all four PDFs with a stand-in service. The first real run hit a daily limit (Challenge 9).
 
 **7. Lessons learned.** Publicly available does not mean free to redistribute.
 
@@ -231,7 +232,7 @@ Our explanation is that the option passes data on without making the browser wai
 
 **5. Implemented solution.** Lines over 100 characters are never treated as headers (`chunking.py`). A document with no passages now fails with "No readable text was found" (`documents.py`).
 
-**6. Verification.** The original test passes, and a new test uploads a blank PDF. The official documents still give 1,025 passages.
+**6. Verification.** The original test passes, and a new test uploads a blank PDF. The official documents were not affected.
 
 **7. Lessons learned.** Clean-up code deletes data, so check what remains. A success status should be earned.
 
@@ -239,6 +240,38 @@ Our explanation is that the option passes data on without making the browser wai
 > "Our header clean-up was too eager. On one test document it deleted all the text, and the system still said the document was searchable. We only noticed because a test for a different feature counted the passages. We limited the rule to short lines and made empty documents fail visibly. The second fix matters more, because it catches causes we haven't thought of."
 
 **Try it:** set `_LONGEST_HEADER` to 10000, run `pytest -k continues` and read the failure.
+
+## Challenge 9: The free daily limit stopped indexing at 995 of 1,025 passages
+
+**1. Context.** The first run against the real Gemini service, on your computer.
+
+**2. Problem encountered.** Three documents finished. The JDN guideline stopped at 280 of 310 passages. The program retried for over three minutes and then gave up.
+
+**3. Investigation and root cause.** The message said only "usage limit", and the design assumed a per-minute limit that waiting would clear. The totals told a different story: 191 + 206 + 318 + 280 = 995. The next batch of 20 would have passed 1,000. Reports from other users confirmed a free limit of 1,000 embeddings a day, where every text in a batch counts as one. Looking further, we found a worse problem not yet reached: the chosen language model reportedly allows only 20 free requests a day, enough for about 10 questions.
+
+The root cause was a planning mistake. We knew free limits were a risk, but chose models without checking the numbers.
+
+**4. Solutions considered**
+
+| Option | For | Against |
+|---|---|---|
+| Wait a day and continue | No change | Every reviewer would hit the same wall |
+| Require a paid key | Removes the limits | A barrier for the reviewer |
+| Local embedding model | No limits | Large download; Malay quality untested |
+| **Fewer passages and a lighter model** | Fits the free tier | Passages are less precise; the model may be weaker |
+
+**5. Implemented solution.** Passages grew from 1,200 to 2,400 characters, about one page, which cut the total to 583. The language model became Flash-Lite, reported at 500 requests a day. The embedding model became `gemini-embedding-2`, which has its own daily allowance. Indexing is now paced, and a daily limit stops at once with a clear message. Changing these settings marks old indexes for rebuilding without repeating OCR. See `config.py`, `gemini.py` and `documents.py`.
+
+**6. Verification.** We rebuilt the exact failed state, three documents finished and one partial, and upgraded it against a stand-in service: all 583 passages were indexed. Tests cover the daily limit and the rebuild. *Add the real result here.*
+
+**7. Lessons learned.** Read the limits before choosing a service, and design for the person with a new free key. When an error is vague, add up the numbers. Saving after every batch meant that no finished work was lost.
+
+**8. Interview explanation**
+> "The first real indexing run stopped just short of the end. The error only said 'usage limit', but adding up the passages gave 995, so it had to be a daily cap of a thousand. That was a planning mistake: we hadn't checked the free limits. Worse, the language model we'd picked would have allowed about ten questions a day. We made passages page-sized, moved to a lighter model, and made daily limits fail fast. A reviewer can now index everything on a free key in one go."
+
+*Say the last sentence only after a real run confirms it.*
+
+**Try it:** explain why retrying helps with a per-minute limit but not with a daily one.
 
 ---
 
@@ -294,7 +327,7 @@ Three things assume one backend process: background jobs, the login limit and th
 ### How does document ingestion work?
 Check the extension, the `%PDF-` marker, the size and that it opens. Fingerprint the content with SHA-256 to catch duplicates. Save under a random name. Then, in the background, extract each page, use OCR where needed, infer printed page numbers and save all pages in one transaction.
 **Example:** renaming a stored file does not get it past the duplicate check.
-Then pages are cut into passages of up to 1,200 characters, each within one page, and embedded in batches.
+Then pages are cut into passages of up to 2,400 characters, about one page, each within one page, and embedded in batches.
 > "We validate the file, fingerprint it to catch duplicates, and store it under a random name. A background job reads each page, uses OCR only where there's no text, and saves everything together. If it fails halfway, nothing partial is left."
 
 ### What is RAG and why use it?
@@ -339,7 +372,7 @@ The same request could rank differently each time, and the model could state a p
 ## D. Backend, database and integration
 
 ### Why PostgreSQL? What is pgvector for?
-Accounts, documents and pages refer to each other. pgvector adds a column type for embeddings and a way to sort by similarity, so meaning-based search can live beside the normal data. The official documents give 1,025 vectors, compared exactly without an index.
+Accounts, documents and pages refer to each other. pgvector adds a column type for embeddings and a way to sort by similarity, so meaning-based search can live beside the normal data. The official documents give 583 vectors, compared exactly without an index.
 > "The data is relational, and pgvector lets the same database do similarity search. That means one service, and one transaction when a document is deleted."
 
 ### How do the frontend and backend communicate?
@@ -376,7 +409,7 @@ Argon2 password hashes, secrets only in `.env`, no request bodies in logs, and v
 ## F. Testing
 
 ### How did you test it, and what are the limits?
-There are 84 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
+There are 86 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
 A scripted stand-in replaces Gemini in tests, so every branch can be forced. A separate command asks 33 real questions and checks the outcome, language and page.
 **Limits:** no load test, and the 33 questions have not yet been run against Gemini.
 > "We have automated tests against a real database, tests on the official documents, and we broke things on purpose: cancelled an upload, killed the server mid-job, stopped the database. What we haven't tested yet is load or answer quality."
@@ -475,5 +508,6 @@ Use Challenge 2. Say that the assistant ran the measurements, then explain backp
 | Set the redistribution condition | Found the notices |
 | Supplied the original English PDF | Found the fault in the first copy |
 | Ran the first Docker build and uploaded all four PDFs | Could not test Docker itself |
+| Ran the first real indexing and reported the full output | Found the daily limit from it and redesigned to fit |
 
 Keep this table accurate. "What did you do yourself?" is a likely question.
