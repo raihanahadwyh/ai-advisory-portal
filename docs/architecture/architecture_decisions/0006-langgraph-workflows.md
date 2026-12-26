@@ -1,6 +1,6 @@
 # ADR 0006: Two LangGraph workflows for the AI steps
 
-**Status:** Accepted. Not yet built.
+**Status:** Accepted. The question workflow is built (`app/ai/rag/graph.py`). The recommendation workflow is not.
 **Date:** 26 December 2026
 
 ## Context and problem
@@ -45,4 +45,4 @@ State must be kept small and typed. If the library became a problem, the functio
 
 ## Verification
 
-Tests will force each branch using a fake model. Revisit if the graphs never branch in practice.
+Tests force each branch of the question workflow using a fake model. Revisit if the graphs never branch in practice.

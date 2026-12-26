@@ -1,6 +1,6 @@
 # ADR 0003: Retrieval with page-level provenance and an OCR fallback
 
-**Status:** Accepted. Extraction is built and tested. Chunking, retrieval and answering are proposed for 27 December.
+**Status:** Accepted. Built and tested with a stand-in model. Answer quality with Gemini is not yet measured.
 **Date:** 26 December 2026
 
 ## Context and problem
@@ -28,15 +28,15 @@ Whole PDFs in the prompt; fine-tuning; retrieval. For PDF text: PyMuPDF, pypdfiu
 
 ## Selected approach
 
-Extract each page with pypdfium2. If it has fewer than 100 letters and digits, or a broken font map, run Tesseract on that page only. Keep the OCR text if its confidence is at least 60 and it found more. Store the PDF page, printed page and method for every page. Chunks will never cross pages.
+Extract each page with pypdfium2. If it has fewer than 100 letters and digits, or a broken font map, run Tesseract on that page only. Keep the OCR text if its confidence is at least 60 and it found more. Store the PDF page, printed page and method for every page. Chunks of up to 1,200 characters never cross pages. Search takes six passages in the user's language and four in the other, so the two MyDIGITAL editions cannot crowd out everything else.
 
 ## Technical justification
 
-The citation is known before the model runs, because it comes from the page record. The model will choose evidence IDs, never page numbers.
+The citation is known before the model runs, because it comes from the page record. The model chooses evidence numbers, never page numbers. Code rejects statements with no evidence, with figures missing from the cited passage, or in the wrong language.
 
 ## Security and safety
 
-PDF text is untrusted. It will be passed as data, the model will have no tools, and code will check its output.
+PDF text is untrusted. It is passed as data, the model has no tools, and code checks its output.
 
 ## Performance and scalability
 

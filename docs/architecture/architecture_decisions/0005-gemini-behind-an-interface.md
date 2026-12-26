@@ -1,6 +1,6 @@
 # ADR 0005: Gemini for language and embeddings, behind a small interface
 
-**Status:** Accepted. Not yet built.
+**Status:** Accepted. Built. Tested against a local stand-in for the Gemini service, not yet against Gemini itself.
 **Date:** 26 December 2026
 
 ## Context and problem
@@ -25,7 +25,7 @@ Gemini; Ollama with a local model; a separate local embedding model.
 
 ## Selected approach
 
-Gemini for both, called only from `llm.py` and `embeddings.py`. The model name is a setting.
+Gemini for both, called only from `app/ai/gemini.py`. Model names are settings: `gemini-3.8-flash` for language and `gemini-embedding-001` for embeddings.
 
 ## Technical justification
 
@@ -37,7 +37,7 @@ Google states that free-tier content is used to improve its products and paid-ti
 
 ## Performance and scalability
 
-Free-tier limits may slow the first indexing. Calls will be batched and retried with increasing waits.
+Free-tier limits may slow the first indexing. Calls are batched and retried with increasing waits, and indexing continues where it stopped.
 
 ## Consequences and trade-offs
 
@@ -45,4 +45,4 @@ If Gemini is down, AI features stop with a clear error. Login, documents and log
 
 ## Verification
 
-Provider-outage and invalid-output tests on 28 December; the eval set on real calls. Revisit for any non-public document.
+Tests cover outages, rate limits and invalid output. The evaluation set must still be run on real calls. Revisit for any non-public document.

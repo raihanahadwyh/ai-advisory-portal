@@ -80,4 +80,4 @@ class AttemptLimiter:
             self._events.pop(key, None)
 
 
-failed_logins = AttemptLimiter(limit=5, window_seconds=300)
+failed_logins: AttemptLimiter = AttemptLimiter(limit=5, window_seconds=300)

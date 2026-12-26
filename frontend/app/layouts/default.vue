@@ -7,7 +7,11 @@ const { user, logout } = useAuth()
     <header v-if="user" class="bar">
       <NuxtLink to="/" class="brand">AI Advisory Portal</NuxtLink>
       <nav aria-label="Main">
-        <NuxtLink v-if="user.role === 'admin'" to="/admin/documents">Documents</NuxtLink>
+        <NuxtLink to="/questions">Ask</NuxtLink>
+        <template v-if="user.role === 'admin'">
+          <NuxtLink to="/admin/documents">Documents</NuxtLink>
+          <NuxtLink to="/admin/logs">Query log</NuxtLink>
+        </template>
       </nav>
       <span class="who">{{ user.email }} <small>{{ user.role === 'admin' ? 'Admin' : 'Public user' }}</small></span>
       <button @click="logout">Sign out</button>

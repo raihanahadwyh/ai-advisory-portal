@@ -12,3 +12,6 @@ Known shortcuts in the code that exists today.
 | T6 | A PDF is held in FastAPI's temporary file, then copied | A 258 MB upload briefly needs twice that disk space | Stream straight to storage |
 | T7 | Moderate advisories in `minimatch`, pulled in by Nuxt's build tools | Denial of service through crafted patterns; the portal passes it no user input that I found | Update Nuxt when fixed. The offered fix is a downgrade |
 | T8 | Docker images are pinned by version tag, not digest | Rebuilds may differ slightly | Pin digests |
+| T9 | The rate limit for questions counts per user, in memory | Same limits as T2 | Shared store |
+| T10 | The citation check covers evidence numbers, figures and language | A wrong paraphrase without figures can pass | A second model check, if the evaluation shows it is needed |
+| T11 | The indexing command and the web app are separate processes | Restarting the app during the command marks that document failed; run the command again | Job queue (D06) |

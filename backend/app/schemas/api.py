@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -28,6 +29,8 @@ class DocumentOut(BaseModel):
     warning: str | None
     created_at: datetime
     pages_by_method: dict[ExtractionMethod, int] = {}
+    chunks_indexed: int = 0
+    chunks_total: int = 0
 
 
 class PageOut(BaseModel):
@@ -41,3 +44,50 @@ class PageOut(BaseModel):
 class HealthOut(BaseModel):
     status: str
     database: str
+
+
+class QuestionIn(BaseModel):
+    question: str = Field(min_length=3, max_length=1000)
+
+
+class CitationOut(BaseModel):
+    number: int
+    document: str
+    pdf_page: int
+    printed_page: int | None
+    excerpt: str
+
+
+class StatementOut(BaseModel):
+    text: str
+    citations: list[int]
+
+
+class AnswerOut(BaseModel):
+    status: Literal["answered", "not_found", "refused"]
+    language: Literal["ms", "en"]
+    message: str | None  # set when there is no answer
+    statements: list[StatementOut]
+    citations: list[CitationOut]
+
+
+class LogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: datetime
+    request_id: str | None
+    kind: str
+    user: str
+    question: str
+    answer: str
+    sources: list[dict]
+    language: str | None
+    status: str
+    model: str | None
+    latency_ms: int
+
+
+class LogPage(BaseModel):
+    total: int
+    items: list[LogOut]

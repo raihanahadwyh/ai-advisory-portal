@@ -1,6 +1,6 @@
 # Implementation Status
 
-**As of:** 26 December 2026, end of the foundation session (Day 2).
+**As of:** 26 December 2026, evening. Document Q&A was built a day early.
 
 | Capability | Requirements | Status | Evidence |
 |---|---|---|---|
@@ -11,16 +11,17 @@
 | Printed and PDF page numbers | R04 | Implemented and tested for storage; not yet used in citations | Offsets checked on all four files |
 | Secrets kept out of Git | R18 | Implemented and tested | `.gitignore`, `.env.example`, history scan |
 | Request IDs, JSON logs, health check, safe errors | - | Implemented and tested | API tests and outage checks |
-| Setup guide | R22 | Partially implemented | Local steps run from a fresh clone |
-| **Docker Compose** | R22 | **Implemented but not tested** | Configuration parses. Images have never been built, because this workspace cannot reach Docker Hub |
-| Chunking, embeddings, search, cited answers | R02-R05 | Proposed but not implemented | 27 December |
-| Guardrails and query log | R16, R17 | Proposed but not implemented | 27-28 December |
+| Setup guide and Docker Compose | R22 | Implemented but not fully tested | You ran the foundation with `docker compose up --build` on your computer and uploaded all four PDFs. This version still needs the same run |
+| Chunking, embeddings, search | R02, R06 | Implemented but not fully tested | Automated tests; all four PDFs indexed (1,025 passages) with a stand-in service. Not yet run against Gemini |
+| Cited answers, abstention, reply language | R03-R05 | Implemented but not fully tested | Rules tested with a scripted model. **Answer quality is unknown until the evaluation runs** |
+| Guardrails and masking of IC, phone and email | R17 | Implemented but not fully tested | Refusal paths and masking tested; Gemini's judgement is not |
+| Query log and admin page | R16 | Implemented and tested for questions | Every outcome type; public user blocked |
 | Recommender | R07-R12 | Proposed but not implemented | 28 December |
 | Security note, video, submission | R23-R25 | Proposed but not implemented | 28-29 December |
 
 ## Test evidence
 
-47 automated tests pass on Python 3.13 and PostgreSQL 16.16, including four that read the official PDFs.
+84 automated tests pass on Python 3.13 and PostgreSQL 16.16, including four that read the official PDFs.
 
 | Document | Pages | PDF text | OCR | No text | Printed page |
 |---|---:|---:|---:|---:|---|
@@ -29,9 +30,9 @@
 | MyDIGITAL (BM) | 104 | 99 | 0 | 5 | Same |
 | MyDIGITAL (English) | 104 | 99 | 0 | 5 | Same |
 
-Failure checks run by hand against the live app: duplicate file, upload cancelled halfway, process killed during OCR, backend down, database down. Each gave a controlled result.
+Failure checks run by hand on the foundation version: duplicate file, upload cancelled halfway, process killed during OCR, backend down, database down. Each gave a controlled result.
 
-**These tests do not show** that answers are correct, that the app copes with many users, or that Docker works.
+**These tests do not show** that answers are correct or that the app copes with many users.
 
 ## Known limitations
 
@@ -42,5 +43,7 @@ Failure checks run by hand against the live app: duplicate file, upload cancelle
 
 ## Outstanding
 
-1. Build and run Docker Compose on a machine with internet access.
-2. Everything planned for Days 3 to 5.
+1. Index the documents with Gemini and run `python -m app.cli eval` on your computer.
+2. Review the expected pages in `backend/evals/questions.json`, which the assistant drafted.
+3. Tune the similarity floor and prompts from the results.
+4. Recommender, security note, video and submission.

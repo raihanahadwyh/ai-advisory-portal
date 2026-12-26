@@ -1,7 +1,9 @@
 from datetime import datetime
 from enum import StrEnum
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -13,7 +15,9 @@ class Role(StrEnum):
 class DocumentStatus(StrEnum):
     UPLOADED = "uploaded"
     PROCESSING = "processing"
-    EXTRACTED = "extracted"  # page text is stored; not yet searchable
+    EXTRACTED = "extracted"  # page text is stored, but there is no AI key to index it
+    INDEXING = "indexing"
+    INDEXED = "indexed"  # searchable
     FAILED = "failed"
 
 
@@ -76,3 +80,40 @@ class DocumentPage(Base):
     text: Mapped[str] = mapped_column(Text)
     method: Mapped[str] = mapped_column(String(10))
     ocr_confidence: Mapped[float | None]  # 0-100, reported by the OCR engine
+
+
+class DocumentChunk(Base):
+    """A searchable passage. It lies within one page and copies that page's numbers for citation."""
+
+    __tablename__ = "document_chunks"
+    __table_args__ = (UniqueConstraint("document_id", "pdf_page", "chunk_index", name="uq_document_chunks_position"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"))
+    pdf_page: Mapped[int]
+    printed_page: Mapped[int | None]
+    chunk_index: Mapped[int]  # position within the page
+    language: Mapped[str | None] = mapped_column(String(2))
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(768))  # null until embedded
+    embedding_model: Mapped[str | None] = mapped_column(String(100))
+
+
+class QueryLog(Base):
+    """One row per AI request, whatever the outcome."""
+
+    __tablename__ = "query_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    request_id: Mapped[str | None] = mapped_column(String(32))
+    kind: Mapped[str] = mapped_column(String(20))  # "question"; recommendations will share this table
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    question: Mapped[str] = mapped_column(Text)  # identifiers masked
+    answer: Mapped[str] = mapped_column(Text)
+    sources: Mapped[list] = mapped_column(JSONB)
+    language: Mapped[str | None] = mapped_column(String(2))
+    status: Mapped[str] = mapped_column(String(20))  # answered, not_found, refused or error
+    model: Mapped[str | None] = mapped_column(String(100))
+    latency_ms: Mapped[int]
+    details: Mapped[dict] = mapped_column(JSONB)

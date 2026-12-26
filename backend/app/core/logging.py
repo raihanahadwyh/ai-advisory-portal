@@ -33,6 +33,8 @@ def configure_logging() -> None:
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(logging.INFO)
+    for name in ("httpx", "httpx2"):  # one line per AI call adds nothing
+        logging.getLogger(name).setLevel(logging.WARNING)
     logging.getLogger("uvicorn.access").disabled = True  # replaced by RequestLogMiddleware
 
 
@@ -54,14 +56,16 @@ class RequestLogMiddleware:
         request_id_var.set(request_id)
         scope.setdefault("state", {})["request_id"] = request_id
         started = time.perf_counter()
-        status = 500
+        status, finished = 500, None
 
         async def send_with_id(message):
-            nonlocal status
+            nonlocal status, finished
             if message["type"] == "http.response.start":
                 status = message["status"]
                 message.setdefault("headers", []).append((b"x-request-id", request_id.encode()))
             await send(message)
+            if message["type"] == "http.response.body" and not message.get("more_body"):
+                finished = time.perf_counter()  # background work continues after this point
 
         try:
             await self.app(scope, receive, send_with_id)
@@ -72,6 +76,6 @@ class RequestLogMiddleware:
                     "method": scope["method"],
                     "path": scope["path"],
                     "status": status,
-                    "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+                    "duration_ms": round(((finished or time.perf_counter()) - started) * 1000, 1),
                 },
             )

@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -42,6 +42,20 @@ class Settings(BaseSettings):
     ocr_languages: str = "eng+msa"
     ocr_dpi: int = 200
     ocr_timeout_seconds: int = 60
+
+    # AI provider. Without a key the portal runs, but documents are not searchable.
+    gemini_api_key: SecretStr | None = None
+    llm_model: str = "gemini-3.8-flash"
+    embedding_model: str = "gemini-embedding-001"
+    embedding_dimensions: int = 768  # fixed by the database column
+    embedding_batch_size: int = 20
+    min_similarity: float = 0.5  # a coarse floor; the model still judges whether evidence answers the question
+    ai_requests_per_minute: int = 10  # for each user
+
+    @field_validator("gemini_api_key", mode="before")
+    @classmethod
+    def placeholder_key_means_none(cls, value: object) -> object:
+        return None if value in ("", PLACEHOLDER) else value
 
     @model_validator(mode="after")
     def reject_weak_secrets(self) -> "Settings":

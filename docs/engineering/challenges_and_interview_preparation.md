@@ -1,6 +1,6 @@
 # Engineering Challenges and Interview Preparation
 
-**Last updated:** 26 December 2026, after the foundation session.
+**Last updated:** 26 December 2026, after document Q&A was built.
 **Update rule:** add an entry the same day something happens. Review everything before submission.
 
 ## How to use this honestly
@@ -28,8 +28,9 @@ An AI coding assistant wrote the code and ran the investigations below. The brie
 | 3 | The PDF library failed when used in parallel | Fixed and verified |
 | 4 | Strict filtering could not produce a top 3 | Design changed; not built yet |
 | 5 | OCR turned cover artwork into nonsense text | Fixed and verified |
-| 6 | "Page 39" and "page 49" were the same page | Page data built; citations not built yet |
-| 7 | The ready-made index could not legally be assumed shareable | Plan changed; command not built yet |
+| 6 | "Page 39" and "page 49" were the same page | Fixed; citations show both |
+| 7 | The ready-made index could not legally be assumed shareable | Plan changed; local command built |
+| 8 | A document could be marked searchable while empty | Fixed and verified |
 
 ## Challenge 1: A PDF that looked fine contained no text
 
@@ -207,9 +208,9 @@ Our explanation is that the option passes data on without making the browser wai
 
 **4. Solutions considered.** Ship it anyway (ignores the notices), ship only the vectors (unclear status, still derived from the text), or **index locally**.
 
-**5. Implemented solution.** Git ignores the PDFs, extracted text and indexes. A local indexing command is planned for 27 December.
+**5. Implemented solution.** Git ignores the PDFs, extracted text and indexes. `python -m app.cli index` builds the index locally and continues after an interruption.
 
-**6. Verification.** The repository contains none of the documents or their extracted pages. The command does not exist yet.
+**6. Verification.** The repository contains none of the documents or their extracted pages. The command indexed all four PDFs with a stand-in service. It has not yet been run against Gemini.
 
 **7. Lessons learned.** Publicly available does not mean free to redistribute.
 
@@ -217,6 +218,27 @@ Our explanation is that the option passes data on without making the browser wai
 > "I wanted reviewers to start with a ready-made index, on the condition that we could share the text. All four documents are marked all rights reserved, so I chose local indexing instead. It's less convenient, but it respects the notices."
 
 **Try it:** find the notice in each document (JDN page 157, MyDIGITAL page 3, AIGE page 2).
+
+## Challenge 8: A document could be marked searchable while empty
+
+**1. Context.** Before cutting pages into passages, the code removes repeated headers and footers, because they add noise to search.
+
+**2. Problem encountered.** A test document of five similar one-line pages was marked "indexed" with zero passages. No error appeared.
+
+**3. Investigation and root cause.** The test was written for something else: continuing after an interruption. It expected five passages and found none. Two faults combined. The header rule treated any line that repeats across pages as a header, even a whole paragraph. And nothing checked that a document had any passages left.
+
+**4. Solutions considered.** Keep headers (noisier search), require more repetition (still removes standard paragraphs), or **limit headers to short lines and refuse empty documents**.
+
+**5. Implemented solution.** Lines over 100 characters are never treated as headers (`chunking.py`). A document with no passages now fails with "No readable text was found" (`documents.py`).
+
+**6. Verification.** The original test passes, and a new test uploads a blank PDF. The official documents still give 1,025 passages.
+
+**7. Lessons learned.** Clean-up code deletes data, so check what remains. A success status should be earned.
+
+**8. Interview explanation**
+> "Our header clean-up was too eager. On one test document it deleted all the text, and the system still said the document was searchable. We only noticed because a test for a different feature counted the passages. We limited the rule to short lines and made empty documents fail visibly. The second fix matters more, because it catches causes we haven't thought of."
+
+**Try it:** set `_LONGEST_HEADER` to 10000, run `pytest -k continues` and read the failure.
 
 ---
 
@@ -237,7 +259,7 @@ Full comparisons are in the [ADRs](../architecture/architecture_decisions/README
 | Refuse weak secrets | No deployment with "change-me" | The app will not start | Slightly more setup | Secret manager |
 | No server rendering | Every page needs login | Simpler | Blank page until scripts load | Reconsider for public pages |
 
-**Approved but not built:** RAG answering, Gemini, LangGraph, deterministic ranking, evidence checks and abstention. See ADRs 0003 to 0007. LangGraph deserves an honest answer: plain Python would also work, and it was chosen to make the branches visible.
+**Approved but not built:** deterministic ranking (ADR 0007). LangGraph deserves an honest answer: plain Python would also work, and it was chosen to make the branches visible.
 
 ---
 
@@ -250,7 +272,7 @@ Each answer has the detail first, then a spoken version.
 ### Walk me through your architecture. How does information flow?
 The browser talks only to the Nuxt server. Nuxt serves the pages and forwards `/api` to FastAPI. FastAPI reads the session cookie, loads the user, checks the role, then calls a service function. Services use PostgreSQL and the file store. Uploading returns at once, and a background job extracts the pages.
 **Example:** uploading the JDN file gives status `uploaded`, then `processing`, then `extracted`, and the page refreshes every two seconds until it finishes.
-**Limit:** the path from a question to an AI answer does not exist yet.
+A question goes through a fixed workflow: detect language, screen, search, write, check, then answer or decline. The result is logged either way.
 > "It's a modular monolith. Nuxt handles the interface and forwards API calls. FastAPI handles login, permissions and business logic. PostgreSQL holds the data. Slow work, like reading PDFs, runs in the background."
 
 ### Why separate the frontend and backend?
@@ -272,8 +294,41 @@ Three things assume one backend process: background jobs, the login limit and th
 ### How does document ingestion work?
 Check the extension, the `%PDF-` marker, the size and that it opens. Fingerprint the content with SHA-256 to catch duplicates. Save under a random name. Then, in the background, extract each page, use OCR where needed, infer printed page numbers and save all pages in one transaction.
 **Example:** renaming a stored file does not get it past the duplicate check.
-**Limit:** chunking and embedding are not built.
+Then pages are cut into passages of up to 1,200 characters, each within one page, and embedded in batches.
 > "We validate the file, fingerprint it to catch duplicates, and store it under a random name. A background job reads each page, uses OCR only where there's no text, and saves everything together. If it fails halfway, nothing partial is left."
+
+### What is RAG and why use it?
+Retrieval-augmented generation finds relevant passages first, then asks the model to answer only from them. Here it matters because the code already knows which page each passage came from, so the page in a citation is never written by the model.
+> "We search the documents first and give the model only the relevant passages. Since we know each passage's page, the citation comes from our database, not from the model's memory."
+
+### How does retrieval work?
+The question becomes a vector, and PostgreSQL finds the nearest passages. We take six in the user's language and four in the other.
+**Example:** MyDIGITAL exists in both languages, so a single list could fill with two copies of the same page.
+**Limit:** exact terms may be missed. Keyword search is the planned fix if the evaluation shows it.
+> "Meaning-based search in PostgreSQL. We reserve places for each language, because one document exists in both and would otherwise take up all the results."
+
+### What does LangGraph do?
+It holds the question workflow: seven steps with visible branches to refuse, retry once or say "not found". The steps are ordinary functions.
+> "It makes the branches explicit. You can see on one screen where the system refuses, retries or gives up. Plain Python would work too; I value being able to see and test each path."
+
+### How do you reduce hallucination and check support?
+The model must attach evidence numbers to each statement. Code rejects a statement with no valid number, with a figure that is not in the cited passage, or in the wrong language. It retries once, telling the model what was wrong, then drops what still fails.
+**Example:** in a test, "95%" is rejected because the passage says 80%.
+**Limit:** a wrong paraphrase without figures can pass, so people must still review the evaluation.
+> "We don't trust the model's word. Each statement needs evidence, and code checks that any number in it really appears there. It can't catch every bad paraphrase, and we say so."
+
+### What if the evidence is insufficient?
+There are three ways to reach "not found": nothing similar enough, the model says the evidence does not answer, or no statement survives checking. The message is fixed text in the user's language.
+> "It says it couldn't find the answer, in the user's language. That text is fixed, so the model can't improvise."
+
+### How do you handle prompt injection?
+Questions and passages are sent as labelled data, separate from the instructions. The model has no tools or database access, and its reply must fit a fixed format that code checks.
+**Limit:** wording alone cannot stop every attack. The protection is that a fooled model has very little power.
+> "Assume the model can be fooled, then limit the damage. It has no tools, it can't choose pages, and code checks what it returns."
+
+### What happens when the AI provider is down?
+Temporary faults are retried. Then the user sees a clear message, the attempt is logged with the step that failed, and login, documents and logs keep working.
+> "AI features fail with a clear message and everything else keeps working. We never make up an answer to cover a failure."
 
 ## C. Recommendation (design only, not built)
 
@@ -284,7 +339,7 @@ The same request could rank differently each time, and the model could state a p
 ## D. Backend, database and integration
 
 ### Why PostgreSQL? What is pgvector for?
-Accounts, documents and pages refer to each other. pgvector adds a column type for embeddings and a way to sort by similarity, so meaning-based search can live beside the normal data. The extension is installed; no vectors are stored yet.
+Accounts, documents and pages refer to each other. pgvector adds a column type for embeddings and a way to sort by similarity, so meaning-based search can live beside the normal data. The official documents give 1,025 vectors, compared exactly without an index.
 > "The data is relational, and pgvector lets the same database do similarity search. That means one service, and one transaction when a document is deleted."
 
 ### How do the frontend and backend communicate?
@@ -321,8 +376,9 @@ Argon2 password hashes, secrets only in `.env`, no request bodies in logs, and v
 ## F. Testing
 
 ### How did you test it, and what are the limits?
-There are 47 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
-**Limits:** no load test, no answer-quality test yet, and Docker has not been run.
+There are 84 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
+A scripted stand-in replaces Gemini in tests, so every branch can be forced. A separate command asks 33 real questions and checks the outcome, language and page.
+**Limits:** no load test, and the 33 questions have not yet been run against Gemini.
 > "We have automated tests against a real database, tests on the official documents, and we broke things on purpose: cancelled an upload, killed the server mid-job, stopped the database. What we haven't tested yet is load or answer quality."
 
 ### What would you improve before production?
@@ -335,18 +391,10 @@ Answers will be written from the real implementation, not in advance.
 
 | Question | Expected |
 |---|---|
-| What does LangGraph do in your system? | 27 December |
-| What is RAG and why did you use it? How does retrieval work? | 27 December |
-| How are documents chunked and embedded? | 27 December |
-| How do you reduce hallucinations and check support for answers? | 27 December |
-| What happens when evidence is insufficient? | 27 December |
-| How do you evaluate retrieval and verify citations? | 27 December |
-| How do you handle prompt injection and validate AI output? | 27-28 December |
-| How do you manage the audit log? | 27-28 December |
+| What were your retrieval and citation results? | After the first evaluation run |
 | How are requirements identified and need tags used? | 28 December |
 | How are hard constraints, exact and partial matches handled? | 28 December |
 | How do you prevent unsupported product claims? How are recommendations tested? | 28 December |
-| What happens when the AI provider is unavailable? | 28 December |
 
 ---
 
@@ -375,7 +423,7 @@ Use Challenge 2. Say that the assistant ran the measurements, then explain backp
 ### 6. Uncertain or incomplete requirements
 - **Situation:** the brief did not say which page number to cite, or what to do when fewer than three products fit.
 - **Task:** avoid building on a guess.
-- **Action:** I decided to show both page numbers and to label partial matches. *Add whether you emailed the panel, and its reply.*
+- **Action:** I decided to show both page numbers and to label partial matches. I chose not to ask the panel, and to state these assumptions in the README instead. *Be ready to explain why.*
 - **Result:** *to be completed.*
 
 ### 7. A mistake and how you corrected it
@@ -388,7 +436,7 @@ Use Challenge 2. Say that the assistant ran the measurements, then explain backp
 - **Situation:** AI-assisted code can look right and be wrong.
 - **Task:** make sure claims are backed by evidence.
 - **Action:** I required approval before coding, a requirement-to-test matrix, and a rule against claiming untested success. I also checked the catalogue file against the brief.
-- **Result:** the status document separates tested from untested work. Docker, for example, is marked untested.
+- **Result:** the status document separates tested from untested work. For example, answer quality is marked unknown until it is measured.
 
 ### 9. Speed and quality
 - **Situation:** shipping a ready-made index would have saved reviewers time.
@@ -426,5 +474,6 @@ Use Challenge 2. Say that the assistant ran the measurements, then explain backp
 | Set the OCR rules: per page, method recorded, replaceable engine | Wrote and tested the code |
 | Set the redistribution condition | Found the notices |
 | Supplied the original English PDF | Found the fault in the first copy |
+| Ran the first Docker build and uploaded all four PDFs | Could not test Docker itself |
 
 Keep this table accurate. "What did you do yourself?" is a likely question.

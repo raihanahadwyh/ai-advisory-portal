@@ -26,6 +26,7 @@ services:
       STORAGE_DIR: /srv/storage/documents
     volumes:
       - documents:/srv/storage/documents
+      - ./data/documents:/srv/data/documents:ro  # read by the index command
     depends_on:
       db:
         condition: service_healthy

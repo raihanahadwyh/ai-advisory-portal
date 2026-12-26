@@ -19,7 +19,7 @@ small { display: block; color: var(--muted); font-size: .82rem; overflow-wrap: a
 
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; padding: .75rem 1rem; background: var(--panel); border-bottom: 1px solid var(--line); }
 .bar a { text-decoration: none; }
-.bar nav { flex: 1; }
+.bar nav { flex: 1; display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; }
 .bar nav .router-link-active { text-decoration: underline; text-underline-offset: .3em; }
 .brand { font-weight: 700; color: var(--ink); }
 .who small { display: inline; margin-left: .3rem; }
@@ -45,6 +45,18 @@ th { font-size: .85rem; color: var(--muted); }
 .actions { white-space: nowrap; }
 .actions button + button { margin-left: .4rem; }
 .status { font-weight: 600; white-space: nowrap; }
-.status.extracted { color: var(--accent); }
-.status.failed { color: var(--bad); }
+.status.indexed, .status.answered { color: var(--accent); }
+.status.failed, .status.error { color: var(--bad); }
+
+textarea { display: block; width: 100%; min-height: 6rem; margin-top: .25rem; padding: .55rem .65rem; font: inherit; color: inherit; background: var(--panel); border: 1px solid #8b9895; border-radius: 6px; resize: vertical; }
+.ask { display: grid; gap: .8rem; justify-items: start; margin-bottom: 1.5rem; }
+.ask label { width: 100%; }
+.answer p { margin: 0 0 .8rem; max-width: 44rem; }
+.answer sup a { padding: 0 .15rem; text-decoration: none; font-weight: 600; }
+.sources { padding: 0; list-style: none; }
+.sources li { padding: .7rem 0; border-top: 1px solid var(--line); }
+.sources li:target { background: #e7efed; }
+.excerpt { margin: .5rem 0 0; padding-left: .8rem; border-left: 3px solid var(--line); white-space: pre-line; font-size: .9rem; color: var(--muted); }
+.long { max-width: 24rem; overflow-wrap: anywhere; white-space: pre-line; }
+.pager { display: flex; gap: .8rem; align-items: center; margin-top: 1rem; }
 @media (max-width: 40rem) { .upload { grid-template-columns: 1fr; } }

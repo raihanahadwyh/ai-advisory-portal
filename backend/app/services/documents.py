@@ -11,15 +11,19 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.ai.gemini import AiError, Embedder, get_embedder
+from app.ai.language import detect_language
+from app.ai.rag.chunking import remove_edge_lines, repeated_edge_lines, split_page
 from app.ai.rag.extraction import PdfError, assign_printed_pages, count_pages, extract_pages
 from app.ai.rag.ocr import OcrEngine, TesseractEngine
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.database.models import Document, DocumentPage, DocumentStatus, User
+from app.database.models import Document, DocumentChunk, DocumentPage, DocumentStatus, User
 from app.database.session import new_session
 
 log = logging.getLogger("app.documents")
 _BLOCK = 1024 * 1024
+BUSY = (DocumentStatus.UPLOADED, DocumentStatus.PROCESSING, DocumentStatus.INDEXING)
 
 
 def store_upload(db: Session, stream: BinaryIO, filename: str, name: str | None, user: User) -> Document:
@@ -83,69 +87,133 @@ def name_from_filename(filename: str) -> str:
     return re.sub(r"[_\s]+", " ", Path(filename).stem).strip()[:200] or "Untitled document"
 
 
-def process_document(document_id: int, ocr: OcrEngine | None = None) -> None:
-    """Background job. Pages are saved in one transaction, so a failure leaves none behind."""
+def process_document(document_id: int, ocr: OcrEngine | None = None, embedder: Embedder | None = None) -> None:
+    """Background job: extract pages, cut chunks, embed them. Finished steps are kept, so a retry continues."""
     settings = get_settings()
-    ocr = ocr or TesseractEngine(settings.ocr_languages, settings.ocr_timeout_seconds)
     with new_session() as db:
         # Claim the document in one statement, so two jobs cannot process it together.
         claimed = db.execute(
             update(Document)
             .where(Document.id == document_id, Document.status == DocumentStatus.UPLOADED)
-            .values(status=DocumentStatus.PROCESSING, error=None, warning=None)
+            .values(status=DocumentStatus.PROCESSING, error=None)
         ).rowcount
         db.commit()
         if not claimed:
             return
         document = db.get_one(Document, document_id)
         try:
-            pages = list(
-                extract_pages(
-                    settings.storage_dir / document.storage_name,
-                    ocr,
-                    min_characters=settings.ocr_min_characters,
-                    min_confidence=settings.ocr_min_confidence,
-                    dpi=settings.ocr_dpi,
-                )
-            )
-            assign_printed_pages(pages)
-            db.execute(delete(DocumentPage).where(DocumentPage.document_id == document_id))
-            db.add_all(
-                DocumentPage(
-                    document_id=document_id,
-                    pdf_page=p.pdf_page,
-                    printed_page=p.printed_page,
-                    text=p.text,
-                    method=p.method,
-                    ocr_confidence=p.ocr_confidence,
-                )
-                for p in pages
-            )
-            if failed := [p for p in pages if p.ocr_error]:
-                document.warning = f"OCR failed on {len(failed)} page(s): {failed[0].ocr_error}."
-            document.status = DocumentStatus.EXTRACTED
+            if not _exists(db, DocumentPage, document_id):
+                _extract(db, document, ocr or TesseractEngine(settings.ocr_languages, settings.ocr_timeout_seconds))
+            if not _exists(db, DocumentChunk, document_id):
+                _create_chunks(db, document)
+            if embedder is None and settings.gemini_api_key is None:
+                document.status, document.error = DocumentStatus.EXTRACTED, "Set GEMINI_API_KEY to make it searchable."
+            else:
+                document.status = DocumentStatus.INDEXING
+                db.commit()
+                _embed_chunks(db, document_id, embedder or get_embedder(), settings.embedding_batch_size)
+                document.status = DocumentStatus.INDEXED
             db.commit()
-            log.info("document extracted", extra={"document_id": document_id, "pages": len(pages)})
+            log.info("document processed", extra={"document_id": document_id, "status": str(document.status)})
         except Exception as exc:
             db.rollback()
             log.exception("document processing failed", extra={"document_id": document_id})
-            message = str(exc) if isinstance(exc, PdfError) else "Processing failed. See the server log."
+            if isinstance(exc, AiError):
+                message = f"Indexing stopped: {exc} Finished parts are kept; process it again to continue."
+            else:
+                message = str(exc) if isinstance(exc, PdfError) else "Processing failed. See the server log."
             db.execute(
                 update(Document).where(Document.id == document_id).values(status=DocumentStatus.FAILED, error=message)
             )
             db.commit()
 
 
+def _exists(db: Session, model: type[DocumentPage] | type[DocumentChunk], document_id: int) -> bool:
+    return db.scalar(select(model.id).where(model.document_id == document_id).limit(1)) is not None
+
+
+def _extract(db: Session, document: Document, ocr: OcrEngine) -> None:
+    """Save all pages in one transaction, so a failure leaves none behind."""
+    settings = get_settings()
+    pages = list(
+        extract_pages(
+            settings.storage_dir / document.storage_name,
+            ocr,
+            min_characters=settings.ocr_min_characters,
+            min_confidence=settings.ocr_min_confidence,
+            dpi=settings.ocr_dpi,
+        )
+    )
+    assign_printed_pages(pages)
+    db.add_all(
+        DocumentPage(
+            document_id=document.id,
+            pdf_page=p.pdf_page,
+            printed_page=p.printed_page,
+            text=p.text,
+            method=p.method,
+            ocr_confidence=p.ocr_confidence,
+        )
+        for p in pages
+    )
+    failed = [p for p in pages if p.ocr_error]
+    document.warning = f"OCR failed on {len(failed)} page(s): {failed[0].ocr_error}." if failed else None
+    db.commit()
+
+
+def _create_chunks(db: Session, document: Document) -> None:
+    pages = db.scalars(
+        select(DocumentPage).where(DocumentPage.document_id == document.id).order_by(DocumentPage.pdf_page)
+    ).all()
+    repeated = repeated_edge_lines([page.text for page in pages])
+    for page in pages:
+        for index, piece in enumerate(split_page(remove_edge_lines(page.text, repeated))):
+            db.add(
+                DocumentChunk(
+                    document_id=document.id,
+                    pdf_page=page.pdf_page,
+                    printed_page=page.printed_page,
+                    chunk_index=index,
+                    language=detect_language(piece),
+                    text=piece,
+                )
+            )
+    db.flush()
+    if not _exists(db, DocumentChunk, document.id):
+        raise PdfError("No readable text was found in this document.")
+    db.commit()
+
+
+def _embed_chunks(db: Session, document_id: int, embedder: Embedder, batch_size: int) -> None:
+    """Commit after each batch, so an interruption loses at most one."""
+    name = db.scalar(select(Document.name).where(Document.id == document_id))
+    pending = select(DocumentChunk).where(
+        DocumentChunk.document_id == document_id, DocumentChunk.embedding_model.is_distinct_from(embedder.name)
+    )
+    while batch := db.scalars(pending.order_by(DocumentChunk.id).limit(batch_size)).all():
+        vectors = embedder.embed_documents([f"{name}\n\n{chunk.text}" for chunk in batch])
+        for chunk, vector in zip(batch, vectors, strict=True):
+            chunk.embedding, chunk.embedding_model = vector, embedder.name
+        db.commit()
+
+
 def fail_interrupted(db: Session) -> None:
     """Background jobs die with the process, so no unfinished job can still be running at startup."""
     count = db.execute(
         update(Document)
-        .where(Document.status.in_([DocumentStatus.UPLOADED, DocumentStatus.PROCESSING]))
+        .where(Document.status.in_(BUSY))
         .values(status=DocumentStatus.FAILED, error="Interrupted by a restart. Process it again.")
     ).rowcount
     db.commit()
     if count:
         log.warning("interrupted documents marked as failed", extra={"count": count})
+
+
+def chunk_progress(db: Session) -> dict[int, tuple[int, int]]:
+    """For each document: chunks embedded with the current model, and all chunks."""
+    current = func.count().filter(DocumentChunk.embedding_model == get_settings().embedding_model)
+    rows = db.execute(select(DocumentChunk.document_id, current, func.count()).group_by(DocumentChunk.document_id))
+    return {document_id: (done, total) for document_id, done, total in rows}
 
 
 def list_documents(db: Session) -> list[tuple[Document, dict[str, int]]]:
@@ -171,6 +239,9 @@ def get_document(db: Session, document_id: int) -> Document:
 def reset_for_processing(db: Session, document_id: int) -> Document:
     document = get_document(db, document_id)
     _refuse_if_busy(document)
+    if document.status == DocumentStatus.INDEXED:  # nothing left to continue, so start over
+        db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
+        db.execute(delete(DocumentPage).where(DocumentPage.document_id == document_id))
     document.status, document.error = DocumentStatus.UPLOADED, None
     db.commit()
     return document
@@ -187,5 +258,5 @@ def delete_document(db: Session, document_id: int) -> None:
 
 
 def _refuse_if_busy(document: Document) -> None:
-    if document.status in (DocumentStatus.UPLOADED, DocumentStatus.PROCESSING):
+    if document.status in BUSY:
         raise AppError(409, "busy", "The document is still being processed. Try again when it finishes.")

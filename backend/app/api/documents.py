@@ -13,9 +13,12 @@ from app.services import documents as service
 router = APIRouter(prefix="/api/documents", tags=["documents"], dependencies=[Depends(require_admin)])
 
 
-def _out(document: Document, pages_by_method: dict[str, int] | None = None) -> DocumentOut:
+def _out(
+    document: Document, pages_by_method: dict[str, int] | None = None, progress: tuple[int, int] = (0, 0)
+) -> DocumentOut:
     out = DocumentOut.model_validate(document)
     out.pages_by_method = {ExtractionMethod(method): n for method, n in (pages_by_method or {}).items()}
+    out.chunks_indexed, out.chunks_total = progress
     return out
 
 
@@ -34,7 +37,8 @@ def upload(
 
 @router.get("")
 def list_all(db: Db) -> list[DocumentOut]:
-    return [_out(document, counts) for document, counts in service.list_documents(db)]
+    progress = service.chunk_progress(db)
+    return [_out(d, counts, progress.get(d.id, (0, 0))) for d, counts in service.list_documents(db)]
 
 
 @router.get("/{document_id}/pages")

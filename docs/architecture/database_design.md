@@ -1,6 +1,6 @@
 # Database Design
 
-PostgreSQL 16. The schema is defined in `backend/app/database/models.py` and created by `backend/migrations/versions/0001_*.py`.
+PostgreSQL 16. The schema is defined in `backend/app/database/models.py` and created by the migrations in `backend/migrations/versions`.
 
 ## Tables that exist
 
@@ -8,6 +8,8 @@ PostgreSQL 16. The schema is defined in `backend/app/database/models.py` and cre
 erDiagram
     users ||--o{ documents : uploads
     documents ||--o{ document_pages : contains
+    documents ||--o{ document_chunks : "is searched through"
+    users ||--o{ query_logs : asks
 ```
 
 ### users
@@ -21,7 +23,7 @@ erDiagram
 | `storage_name` | Random name on disk |
 | `sha256` | Unique, so the same file cannot be stored twice, even if renamed |
 | `size_bytes`, `page_count` | Shown to the admin |
-| `status` | `uploaded`, `processing`, `extracted` or `failed` |
+| `status` | `uploaded`, `processing`, `extracted`, `indexing`, `indexed` or `failed` |
 | `error`, `warning` | Safe messages for the admin |
 | `uploaded_by`, `created_at` | Audit |
 
@@ -38,28 +40,30 @@ One row per PDF page; deleted with its document.
 
 This table is an addition to plan revision 2.1. It records how each page was read, and lets chunk settings change without running OCR again.
 
+### document_chunks
+A searchable passage within one page. `document_id`, `pdf_page`, `printed_page`, `chunk_index`, `language` (detected for each passage, because the Malay MyDIGITAL file contains some English), `text`, `embedding` (768 numbers, empty until embedded) and `embedding_model`.
+
+### query_logs
+One row per question, whatever the outcome: time, user, masked question, answer, sources, language, `status` (`answered`, `not_found`, `refused`, `error`), model, duration and request ID. `details` holds each workflow stage with its time, the passages found, rejected statements, token counts and the prompt version. Recommendations will use the same table with a different `kind`.
+
 ## Status flow
 
 ```mermaid
 stateDiagram-v2
     [*] --> uploaded
     uploaded --> processing : background job claims it
-    processing --> extracted : all pages saved in one transaction
-    processing --> failed : error, no pages saved
-    uploaded --> failed : restart
-    processing --> failed : restart
-    failed --> uploaded : process again
-    extracted --> uploaded : process again
+    processing --> indexing : pages and passages saved
+    processing --> extracted : no API key
+    indexing --> indexed : every passage embedded
+    processing --> failed
+    indexing --> failed : finished passages are kept
+    extracted --> uploaded : continue
+    failed --> uploaded : continue
+    indexed --> uploaded : rebuild from the start
 ```
 
-`extracted` means text is stored but not searchable. An `indexed` status will follow it once embeddings exist.
+A restart marks unfinished documents as failed. Only `indexed` documents are searched.
 
-## Tables still to come
+## Table still to come
 
-| Table | Planned for | Purpose |
-|---|---|---|
-| `document_chunks` | 27 December | Text pieces with embedding, embedding model and page reference |
-| `query_logs` | 27 December | One log for answers, recommendations, clarifications, refusals and errors |
-| `products` | 28 December | Catalogue and need tags |
-
-Fields are listed in section 8 of the architecture plan. Each table gets its own migration alongside the code that uses it.
+`products`, planned for 28 December: the catalogue and its need tags.

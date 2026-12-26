@@ -10,10 +10,12 @@ const name = ref('')
 const statusText: Record<DocumentStatus, string> = {
   uploaded: 'Waiting',
   processing: 'Reading pages',
-  extracted: 'Text extracted',
+  extracted: 'Not searchable',
+  indexing: 'Indexing',
+  indexed: 'Searchable',
   failed: 'Failed',
 }
-const isBusy = (d: PortalDocument) => d.status === 'uploaded' || d.status === 'processing'
+const isBusy = (d: PortalDocument) => ['uploaded', 'processing', 'indexing'].includes(d.status)
 
 async function load() {
   documents.value = await $fetch<PortalDocument[]>('/api/documents')
@@ -49,12 +51,16 @@ function remove(d: PortalDocument) {
     attempt(() => $fetch(`/api/documents/${d.id}`, { method: 'DELETE' }))
   }
 }
-const processAgain = (d: PortalDocument) =>
+function processAgain(d: PortalDocument) {
+  // Rebuilding repeats every AI call, so an accidental click would waste quota.
+  const rebuild = d.status === 'indexed'
+  if (rebuild && !confirm(`Rebuild "${d.name}"? It cannot be searched until this finishes.`)) return
   attempt(() => $fetch(`/api/documents/${d.id}/process`, { method: 'POST' }))
+}
 
 function pageSummary(d: PortalDocument) {
   const { text = 0, ocr = 0, empty = 0 } = d.pages_by_method
-  if (d.status !== 'extracted') return ''
+  if (!text && !ocr && !empty) return ''
   return `${text} text, ${ocr} OCR, ${empty} without text`
 }
 const megabytes = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
@@ -90,10 +96,11 @@ onBeforeUnmount(() => clearInterval(timer))
           <td>{{ megabytes(d.size_bytes) }}</td>
           <td>
             <span class="status" :class="d.status">{{ statusText[d.status] }}</span>
+            <small v-if="d.status === 'indexing'">{{ d.chunks_indexed }} of {{ d.chunks_total }} passages</small>
             <small v-if="d.error || d.warning">{{ d.error || d.warning }}</small>
           </td>
           <td class="actions">
-            <button :disabled="isBusy(d)" @click="processAgain(d)">Process again</button>
+            <button :disabled="isBusy(d)" @click="processAgain(d)">{{ d.status === 'indexed' ? 'Rebuild' : 'Continue' }}</button>
             <button :disabled="isBusy(d)" @click="remove(d)">Delete</button>
           </td>
         </tr>

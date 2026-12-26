@@ -14,6 +14,7 @@ os.environ.update(
     PUBLIC_PASSWORD="public-test-password",
     STORAGE_DIR=tempfile.mkdtemp(),
     MAX_UPLOAD_MB="1",
+    GEMINI_API_KEY="",  # tests never call the real service
 )
 
 import pytest  # noqa: E402
@@ -25,6 +26,7 @@ from sqlalchemy import text  # noqa: E402
 from app.core.security import failed_logins  # noqa: E402
 from app.database.session import get_engine, new_session  # noqa: E402
 from app.main import app  # noqa: E402
+from app.services.questions import ai_requests  # noqa: E402
 
 BACKEND = Path(__file__).parents[1]
 
@@ -39,6 +41,7 @@ def clean():
     with get_engine().begin() as connection:
         connection.execute(text("TRUNCATE users, documents, document_pages RESTART IDENTITY CASCADE"))
     failed_logins._events.clear()
+    ai_requests._events.clear()
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 # ADR 0004: pgvector with exact search
 
-**Status:** Accepted. The extension is installed; vector storage is proposed for 27 December.
+**Status:** Accepted. In use.
 **Date:** 26 December 2026
 
 ## Context and problem
@@ -25,15 +25,15 @@ pgvector exact search; pgvector with an HNSW index; Qdrant or Chroma.
 
 ## Selected approach
 
-A vector column in PostgreSQL, compared exactly, with no index. Each chunk will record its embedding model.
+A vector column in PostgreSQL, compared exactly, with no index. Each chunk records its embedding model, and search ignores chunks from any other model.
 
 ## Technical justification
 
-About 990 chunks is small. An approximate index would trade away accuracy, worth 25% of the marks, for speed that is not needed.
+The official documents give 1,025 chunks, which is few. An approximate index would trade away accuracy, worth 25% of the marks, for speed that is not needed.
 
 ## Security and safety
 
-Only fully processed documents will be searched.
+Only fully indexed documents are searched.
 
 ## Performance and scalability
 

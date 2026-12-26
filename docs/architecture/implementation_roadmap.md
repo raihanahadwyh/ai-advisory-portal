@@ -1,7 +1,7 @@
 # Implementation Roadmap: 25-29 December 2026
 
 **Deadline:** 29 December, 11:59 pm. **Internal target:** 6 pm the same day.
-**Status:** approved 26 December. Day 2 is complete except for the items marked open.
+**Status:** approved 26 December. Day 2 is complete, and the Day 3 code is built. Day 3 now begins with the first run against Gemini.
 
 ## Starting position
 
@@ -42,14 +42,14 @@ No build work. Assessment and planning moved to Day 2.
 
 | Task | Requirements | Depends on |
 |---|---|---|
-| **You:** email the panel; create the Gemini key and GitHub repository. **Open** | R18, R21 | - |
+| **You:** create the Gemini key (done) and the GitHub repository. **Repository open** | R18, R21 | - |
 | Eight ADRs. Done | - | Approval |
 | Repository, Docker Compose, configuration, `.env.example`, schema and migrations, health check, request IDs | R18, R22 | Approval |
 | Login, two roles, server-side permission checks | R13, R14 | Schema |
 | Nuxt 4 shell: login and role-based navigation | R13 | API |
 | Upload endpoint and per-page extraction | R01, R06 | Schema |
 | Tests for login, roles and extraction. Done | R01, R13, R14 | Above |
-| First Docker Compose run on your machine. **Open** | R22 | Docker |
+| First Docker Compose run on your machine. Done | R22 | Docker |
 | Challenges and interview record started; updated every day from here | R19 | - |
 
 **Deliverable:** both roles can log in; a PDF uploads and its pages are extracted.
@@ -142,21 +142,10 @@ Goals, not results. Real numbers go in `implementation_status.md`.
 - Only the public assessment documents go to Gemini's free tier.
 - pgvector uses exact search, which should suffice for about 1,000 chunks; latency will be measured.
 
-## Email to send the panel today
+## Open questions decided without the panel
 
-The question window is Days 1-2, so it closes today. You have chosen an answer to each question, but only the panel can confirm what it will accept.
+On 26 December you chose not to email the panel. These are your decisions, and the README should state them as assumptions:
 
-> Subject: AI Advisory Portal assessment: three short questions
->
-> Hi,
->
-> I'm working on the AI Advisory Portal and would like to check three points so that my build matches what you'll test.
->
-> 1. When a document's printed page number differs from its PDF page number, which should citations use? I plan to show both.
-> 2. If fewer than three products meet every requirement, may I fill the top 3 with clearly labelled partial matches?
-> 3. The scenario mentions officers asking questions. Should Admin accounts be able to use Q&A as well as Public users?
->
-> If I don't hear back, I'll go with the approaches above and note them in the README.
->
-> Thank you,
-> [Your name]
+1. Citations show both the printed and the PDF page number when they differ.
+2. Fewer than three full matches are completed with labelled partial matches.
+3. Admin accounts can use both AI features, as Public users can.
