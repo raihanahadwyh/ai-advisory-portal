@@ -1,6 +1,6 @@
 # ADR 0005: Gemini for language and embeddings, behind a small interface
 
-**Status:** Accepted, revised the same day after the first real run. Indexing with Gemini worked until the daily limit; the revised models have been tested only against a local stand-in.
+**Status:** Accepted, revised the same day after the first real run. The revised models indexed all documents and passed the first document evaluation.
 **Date:** 26 December 2026
 
 ## Context and problem

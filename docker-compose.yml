@@ -26,7 +26,7 @@ services:
       STORAGE_DIR: /srv/storage/documents
     volumes:
       - documents:/srv/storage/documents
-      - ./data/documents:/srv/data/documents:ro  # read by the index command
+      - ./data:/srv/data:ro  # catalogue, and the PDFs for the index command
     depends_on:
       db:
         condition: service_healthy
@@ -41,7 +41,7 @@ services:
     environment:
       NUXT_API_BASE: http://backend:8000
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${PORTAL_PORT:-3000}:3000"  # the left side is the port you open
     depends_on:
       backend:
         condition: service_healthy

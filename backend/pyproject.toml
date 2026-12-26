@@ -13,4 +13,6 @@ ignore = ["B008"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]
+"app/ai/recommender/texts.py" = ["E501"]  # sentences read better unbroken
+"app/ai/rag/prompts.py" = ["E501"]
 "app/ai/rag/ocr.py" = ["S603"]  # fixed command, no shell, no user input in arguments

@@ -57,7 +57,8 @@ def with_retries[Result](
         except errors.APIError as exc:
             problem, retry = _describe(exc)
             # The details name the limit that was reached. They hold no key or user text.
-            log.warning("AI service error", extra={"code": exc.code, "limits": _quota_ids(exc)})
+            code, limits = exc.code, _quota_ids(exc)
+            log.warning("AI service error %s %s", code, " ".join(limits), extra={"code": code, "limits": limits})
         except httpx.HTTPError:
             problem, retry = "The AI service could not be reached.", True
         if not retry or attempt == len(waits):

@@ -14,7 +14,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.ai.gemini import AiError, get_embedder, get_llm
-from app.ai.rag.graph import Trace
+from app.ai.workflow import Trace
 from app.core.config import REPO_ROOT, get_settings
 from app.core.errors import AppError
 from app.database.models import Document, DocumentChunk, DocumentStatus, User
@@ -28,9 +28,11 @@ from app.services.documents import (
     store_upload,
 )
 from app.services.questions import run_workflow, to_answer
+from app.services.recommendations import run_workflow as run_recommendation
+from app.services.recommendations import sync_catalogue, to_result
 from app.services.users import seed_accounts
 
-EVAL_FILE = Path(__file__).parents[1] / "evals" / "questions.json"
+EVALS = Path(__file__).parents[1] / "evals"
 
 
 def index(folder: Path) -> int:
@@ -79,8 +81,8 @@ def index(folder: Path) -> int:
     return 1 if failed else 0
 
 
-def evaluate(pause: float, only: str | None) -> int:
-    data = json.loads(EVAL_FILE.read_text(encoding="utf-8"))
+def evaluate(pause: float, only: str | None, show: bool) -> int:
+    data = json.loads((EVALS / "questions.json").read_text(encoding="utf-8"))
     cases = [c for c in data["cases"] if only is None or only in c["id"]]
     totals: dict[str, list[bool]] = {}
     failures = []
@@ -123,6 +125,11 @@ def evaluate(pause: float, only: str | None) -> int:
             seconds = time.perf_counter() - started
             best = max((item["similarity"] for item in trace.evidence), default=0)
             print(f"{'FAIL' if wrong else 'ok  '} {case['id']:22} {answer.status:10} {seconds:5.1f}s  best {best:.2f}")
+            if show:
+                for statement in answer.statements:
+                    print(f"       {statement.text} {statement.citations}")
+                for citation in answer.citations:
+                    print(f"       [{citation.number}] {citation.document}, PDF page {citation.pdf_page}")
             if wrong:
                 pages = sorted((c.document[:40], c.pdf_page) for c in answer.citations)
                 text = answer.message or " ".join(s.text for s in answer.statements)
@@ -132,26 +139,81 @@ def evaluate(pause: float, only: str | None) -> int:
                 )
             time.sleep(pause)
 
+    _report(totals, failures)
+    return 0
+
+
+def evaluate_recommendations(pause: float, only: str | None, show: bool) -> int:
+    data = json.loads((EVALS / "recommendations.json").read_text(encoding="utf-8"))
+    totals: dict[str, list[bool]] = {}
+    failures = []
+    print(f"{get_settings().llm_model}, scenario set {data['version']}\n")
+    with new_session() as db:
+        sync_catalogue(db)
+        for case in data["cases"]:
+            if only and only not in case["id"]:
+                continue
+            trace = Trace()
+            try:
+                state = run_recommendation(db, get_llm(), case["need"], False, trace)
+            except AiError as exc:
+                print(f"STOPPED at {case['id']}: {exc}")
+                return 1
+            result = to_result(state)
+            shown = result.exact + result.partial
+            ids = [p.id for p in shown]
+            checks = {
+                f"outcome: {case['status']}": result.status == case["status"],
+                "language": result.language == case["language"],
+            }
+            if "first" in case:
+                checks["first product"] = ids[:1] == [case["first"]]
+                checks["exact or partial"] = bool(result.exact) == case["first_is_exact"]
+                checks["reasons passed checks"] = not trace.problems
+            if case["includes"]:
+                checks["also includes"] = set(case["includes"]) <= set(ids)
+            for name, passed in checks.items():
+                totals.setdefault(name, []).append(passed)
+            wrong = [name for name, passed in checks.items() if not passed]
+            labels = " ".join(f"{p.id}{'' if p in result.exact else '~'}" for p in shown)
+            print(f"{'FAIL' if wrong else 'ok  '} {case['id']:22} {result.status:12} {labels}")
+            if show:
+                for line in ([result.message] if result.message else []) + [f"{p.id}: {p.reason}" for p in shown]:
+                    print(f"       {line}")
+            if wrong:
+                failures.append(
+                    f"{case['id']}: {', '.join(wrong)}\n  Need: {case['need']}\n  Understood: {result.understood}\n"
+                    f"  Shown: {ids} {result.message or ''}\n  Problems: {trace.problems}"
+                )
+            time.sleep(pause)
+    print("\n~ marks a partial match")
+    _report(totals, failures)
+    return 0
+
+
+def _report(totals: dict[str, list[bool]], failures: list[str]) -> None:
     print("\nSummary")
     for name, results in totals.items():
         print(f"  {name:28} {sum(results)}/{len(results)}")
     if failures:
         print("\nFailures\n" + "\n".join(failures))
-    print("\nAlso read the answers yourself: these checks do not prove that each statement is supported.")
-    return 0
+    print("\nAlso read the answers yourself (add --show). These checks do not prove that each sentence is right.")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("index", help="index the official PDFs")
-    evaluation = commands.add_parser("eval", help="run the evaluation questions")
-    evaluation.add_argument("--pause", type=float, default=8, help="seconds between questions, for free-tier limits")
-    evaluation.add_argument("--only", help="run cases whose ID contains this text")
+    for name, subject in (("eval", "document questions"), ("eval-recommend", "product recommendations")):
+        evaluation = commands.add_parser(name, help=f"evaluate {subject}")
+        evaluation.add_argument("--pause", type=float, default=8, help="seconds between cases, for free-tier limits")
+        evaluation.add_argument("--only", help="run cases whose ID contains this text")
+        evaluation.add_argument("--show", action="store_true", help="print every answer")
     arguments = parser.parse_args()
     if arguments.command == "index":
         return index(REPO_ROOT / "data" / "documents")
-    return evaluate(arguments.pause, arguments.only)
+    run = evaluate if arguments.command == "eval" else evaluate_recommendations
+    return run(arguments.pause, arguments.only, arguments.show)
 
 
 if __name__ == "__main__":

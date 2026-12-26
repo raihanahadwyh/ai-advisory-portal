@@ -44,7 +44,7 @@ This table is an addition to plan revision 2.1. It records how each page was rea
 A searchable passage within one page. `document_id`, `pdf_page`, `printed_page`, `chunk_index`, `language` (detected for each passage, because the Malay MyDIGITAL file contains some English), `text`, `embedding` (768 numbers, empty until embedded) and `index_id` (embedding model and passage size, so incompatible passages are never compared).
 
 ### query_logs
-One row per question, whatever the outcome: time, user, masked question, answer, sources, language, `status` (`answered`, `not_found`, `refused`, `error`), model, duration and request ID. `details` holds each workflow stage with its time, the passages found, rejected statements, token counts and the prompt version. Recommendations will use the same table with a different `kind`.
+One row per question, whatever the outcome: time, user, masked question, answer, sources, language, `status` (`answered`, `not_found`, `refused`, `error`), model, duration and request ID. `details` holds each workflow stage with its time, the passages found, rejected statements, token counts and the prompt version. Recommendations use the same table with `kind` = `recommendation`, and store the requirements as understood and every score.
 
 ## Status flow
 
@@ -64,6 +64,8 @@ stateDiagram-v2
 
 A restart marks unfinished documents as failed. Only `indexed` documents are searched.
 
-## Table still to come
+## products
 
-`products`, planned for 28 December: the catalogue and its need tags.
+The catalogue, copied from `data/catalogue.csv` and `data/product_tags.json` at every start, so the files are the source of truth. Prices are stored as `price_min`, `price_max` and `price_per_site`. A payload of 0 means the product does not carry loads.
+
+`query_logs.parent_id` links the reply to a clarifying question with the original request.

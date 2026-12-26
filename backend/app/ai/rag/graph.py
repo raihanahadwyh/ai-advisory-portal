@@ -6,11 +6,7 @@ language -> guard -> retrieve -> generate -> validate -> END
                                  not_found
 """
 
-import json
-import re
-import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
 from typing import Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -20,6 +16,7 @@ from app.ai.gemini import Embedder, InvalidOutput, Llm
 from app.ai.language import Language, detect_language
 from app.ai.rag import prompts
 from app.ai.rag.retrieval import Evidence
+from app.ai.workflow import Trace, call_model, figures, timed
 
 MAX_ATTEMPTS = 2
 
@@ -39,17 +36,6 @@ class Draft(BaseModel):
     statements: list[DraftStatement]
 
 
-@dataclass
-class Trace:
-    """What happened, for the log. Holds no document text."""
-
-    stages: list[dict] = field(default_factory=list)
-    evidence: list[dict] = field(default_factory=list)
-    problems: list[str] = field(default_factory=list)
-    input_tokens: int = 0
-    output_tokens: int = 0
-
-
 class QaState(TypedDict, total=False):
     question: str
     language: Language | None
@@ -65,17 +51,11 @@ class QaState(TypedDict, total=False):
 
 
 def build_graph(llm: Llm, embedder: Embedder, search: Callable[[Sequence[float], Language], list[Evidence]]):
-    def call_model(state: QaState, instructions: str, content: dict, schema):
-        value, usage = llm.generate(instructions, json.dumps(content, ensure_ascii=False), schema)
-        state["trace"].input_tokens += usage.input_tokens
-        state["trace"].output_tokens += usage.output_tokens
-        return value
-
     def language(state: QaState) -> QaState:
         return {"language": detect_language(state["question"])}
 
     def guard(state: QaState) -> QaState:
-        result = call_model(state, prompts.GUARD, {"question": state["question"]}, GuardDecision)
+        result = call_model(llm, state["trace"], prompts.GUARD, {"question": state["question"]}, GuardDecision)
         # Counting words is repeatable, so the model decides only when that is inconclusive.
         return {"decision": result.decision, "language": state["language"] or result.language}
 
@@ -99,7 +79,7 @@ def build_graph(llm: Llm, embedder: Embedder, search: Callable[[Sequence[float],
         }
         attempts = state.get("attempts", 0) + 1
         try:
-            return {"draft": call_model(state, instructions, content, Draft), "attempts": attempts}
+            return {"draft": call_model(llm, state["trace"], instructions, content, Draft), "attempts": attempts}
         except InvalidOutput:
             return {"draft": None, "attempts": attempts}
 
@@ -125,7 +105,7 @@ def build_graph(llm: Llm, embedder: Embedder, search: Callable[[Sequence[float],
 
     graph = StateGraph(QaState)
     for node in (language, guard, refuse, retrieve, generate, validate, not_found):
-        graph.add_node(node.__name__, _timed(node))
+        graph.add_node(node.__name__, timed(node))
     graph.add_edge(START, "language")
     graph.add_edge("language", "guard")
     graph.add_conditional_edges(
@@ -139,21 +119,6 @@ def build_graph(llm: Llm, embedder: Embedder, search: Callable[[Sequence[float],
     graph.add_edge("refuse", END)
     graph.add_edge("not_found", END)
     return graph.compile()
-
-
-def _timed(node: Callable[[QaState], QaState]) -> Callable[[QaState], QaState]:
-    def run(state: QaState) -> QaState:
-        stage = {"stage": node.__name__, "ok": False}
-        state["trace"].stages.append(stage)
-        started = time.perf_counter()
-        try:
-            result = node(state)
-            stage["ok"] = True
-            return result
-        finally:
-            stage["ms"] = round((time.perf_counter() - started) * 1000)
-
-    return run
 
 
 def check_statements(
@@ -174,13 +139,9 @@ def check_statements(
         if not cited:
             problems.append("A statement had no valid evidence number.")
             continue
-        supported = set().union(*(_figures(evidence[n - 1].text) for n in cited))
-        if missing := _figures(statement.text) - supported:
+        supported = set().union(*(figures(evidence[n - 1].text) for n in cited))
+        if missing := figures(statement.text) - supported:
             problems.append(f"These figures are not in the cited evidence: {', '.join(sorted(missing))}.")
             continue
         good.append(DraftStatement(text=statement.text.strip(), evidence=cited))
     return good, problems
-
-
-def _figures(text: str) -> set[str]:
-    return {match.replace(",", "") for match in re.findall(r"\d+(?:[.,]\d+)*", text)}

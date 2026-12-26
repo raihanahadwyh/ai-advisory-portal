@@ -3,7 +3,7 @@ from enum import StrEnum
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -107,13 +107,37 @@ class QueryLog(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     request_id: Mapped[str | None] = mapped_column(String(32))
-    kind: Mapped[str] = mapped_column(String(20))  # "question"; recommendations will share this table
+    kind: Mapped[str] = mapped_column(String(20))  # question or recommendation
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     question: Mapped[str] = mapped_column(Text)  # identifiers masked
     answer: Mapped[str] = mapped_column(Text)
     sources: Mapped[list] = mapped_column(JSONB)
     language: Mapped[str | None] = mapped_column(String(2))
-    status: Mapped[str] = mapped_column(String(20))  # answered, not_found, refused or error
+    status: Mapped[str] = mapped_column(String(20))
+    # question: answered, not_found, refused, error. recommendation: recommended, clarifying, no_match, refused, error
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("query_logs.id"))  # the request this reply clarifies
     model: Mapped[str | None] = mapped_column(String(100))
     latency_ms: Mapped[int]
     details: Mapped[dict] = mapped_column(JSONB)
+
+
+class ProductRecord(Base):
+    """The official catalogue, copied from data/catalogue.csv at every start. Prices are in RM."""
+
+    __tablename__ = "products"
+
+    id: Mapped[str] = mapped_column(String(10), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    category: Mapped[str] = mapped_column(String(100))
+    use_case: Mapped[str] = mapped_column(Text)
+    setting: Mapped[str] = mapped_column(String(50))
+    payload_kg: Mapped[float]
+    runtime_hours: Mapped[float]
+    lift: Mapped[bool]
+    languages: Mapped[list[str]] = mapped_column(ARRAY(String(2)))
+    price_min: Mapped[int]
+    price_max: Mapped[int]
+    price_per_site: Mapped[bool]
+    lead_time_weeks: Mapped[int]
+    primary_tags: Mapped[list[str]] = mapped_column(ARRAY(String(40)))
+    related_tags: Mapped[list[str]] = mapped_column(ARRAY(String(40)))

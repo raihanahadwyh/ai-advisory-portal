@@ -1,6 +1,6 @@
 # Engineering Challenges and Interview Preparation
 
-**Last updated:** 26 December 2026, after the first run against Gemini.
+**Last updated:** 26 December 2026, after the first evaluation and the recommender.
 **Update rule:** add an entry the same day something happens. Review everything before submission.
 
 ## How to use this honestly
@@ -26,12 +26,13 @@ An AI coding assistant wrote the code and ran the investigations below. The brie
 | 1 | A PDF that looked fine contained no text | Fixed and verified |
 | 2 | The upload proxy held whole files in memory | Fixed and measured |
 | 3 | The PDF library failed when used in parallel | Fixed and verified |
-| 4 | Strict filtering could not produce a top 3 | Design changed; not built yet |
+| 4 | Strict filtering could not produce a top 3 | Built; awaiting a run with real requests |
 | 5 | OCR turned cover artwork into nonsense text | Fixed and verified |
 | 6 | "Page 39" and "page 49" were the same page | Fixed; citations show both |
 | 7 | The ready-made index could not legally be assumed shareable | Plan changed; local command built |
 | 8 | A document could be marked searchable while empty | Fixed and verified |
-| 9 | The free daily limit stopped indexing at 995 of 1,025 passages | Redesigned; awaiting a real run |
+| 9 | The free daily limit stopped indexing at 995 of 1,025 passages | Fixed and confirmed by a real run |
+| 10 | Relevant questions were refused as off-topic | Prompt changed; awaiting a rerun |
 
 ## Challenge 1: A PDF that looked fine contained no text
 
@@ -144,16 +145,14 @@ Our explanation is that the option passes data on without making the browser wai
 | Loosen the rules | Always three | Hides unsuitable products |
 | **Two labelled groups** | Meets the count honestly | More to explain on screen |
 
-**5. Implemented solution.** Design only. Exact matches come first. Partial matches follow under their own heading, each naming the requirement it misses, and never rank above an exact match. You approved this on 26 December. See ADR 0007.
+**5. Implemented solution.** Exact matches come first. Partial matches follow under their own heading, each naming the requirement it misses, and never rank above an exact match. You approved this on 26 December. While building it, we found one more ordering fault: for heavy supplies under RM100,000, a robot that cannot use lifts ranked above one whose price *might* fit. A possible failure now counts as half a failure. See `app/ai/recommender/ranking.py` and ADR 0007.
 
-**6. Verification.** None yet, because it is not built. Twenty scenarios are planned for 28 December.
+**6. Verification.** Tests cover the brief's example (P01 exact; P02 and P03 partial), the strict RM100,000 case (no exact match, and the page says so first), and limits just below, at and above a threshold. The 25 scenarios have not yet been run with Gemini.
 
 **7. Lessons learned.** Try the rules on real data before coding them. That took minutes and changed the design.
 
 **8. Interview explanation**
 > "The plan was to filter by hard requirements and return the top three. We tried that on the catalogue before building it, and none of eight realistic needs gave three products, including the example in your brief. So I approved showing exact matches first, then partial matches that say exactly what they fail. It gives the user options without pretending they all qualify."
-
-*Use the past tense for the feature only after it is built and tested.*
 
 **Try it:** find the two delivery robots with lift support in `data/catalogue.csv`.
 
@@ -262,16 +261,35 @@ The root cause was a planning mistake. We knew free limits were a risk, but chos
 
 **5. Implemented solution.** Passages grew from 1,200 to 2,400 characters, about one page, which cut the total to 583. The language model became Flash-Lite, reported at 500 requests a day. The embedding model became `gemini-embedding-2`, which has its own daily allowance. Indexing is now paced, and a daily limit stops at once with a clear message. Changing these settings marks old indexes for rebuilding without repeating OCR. See `config.py`, `gemini.py` and `documents.py`.
 
-**6. Verification.** We rebuilt the exact failed state, three documents finished and one partial, and upgraded it against a stand-in service: all 583 passages were indexed. Tests cover the daily limit and the rebuild. *Add the real result here.*
+**6. Verification.** We rebuilt the exact failed state, three documents finished and one partial, and upgraded it against a stand-in service: all 583 passages were indexed. Tests cover the daily limit and the rebuild. **Your real run confirmed it:** all four documents were indexed in one go, and the first evaluation followed on the same key.
 
 **7. Lessons learned.** Read the limits before choosing a service, and design for the person with a new free key. When an error is vague, add up the numbers. Saving after every batch meant that no finished work was lost.
 
 **8. Interview explanation**
 > "The first real indexing run stopped just short of the end. The error only said 'usage limit', but adding up the passages gave 995, so it had to be a daily cap of a thousand. That was a planning mistake: we hadn't checked the free limits. Worse, the language model we'd picked would have allowed about ten questions a day. We made passages page-sized, moved to a lighter model, and made daily limits fail fast. A reviewer can now index everything on a free key in one go."
 
-*Say the last sentence only after a real run confirms it.*
-
 **Try it:** explain why retrying helps with a per-minute limit but not with a daily one.
+
+## Challenge 10: Relevant questions were refused as off-topic
+
+**1. Context.** The first evaluation with real Gemini: 33 questions, 31 passed.
+
+**2. Problem encountered.** "How many staff does the Department of National Digital employ?" and a question on Brunei's digital targets got "I can only answer questions about the official documents". The right reply was "I could not find the answer".
+
+**3. Investigation and root cause.** Both were refused before any search, so the screening step was the cause. Its prompt described the topic narrowly, as Malaysia's documents. Nothing false was said, but a user would wrongly conclude that the topic is out of bounds.
+
+**4. Solutions considered.** Change the expected results to match (hides the fault), remove screening (improper requests would get through), or **widen the definition and let the search decide**.
+
+**5. Implemented solution.** The prompt now allows any question about AI, data, digital government or the digital economy, in any country. The prompt version was raised so the log shows which one was used.
+
+**6. Verification.** Not yet rerun. The risk is that wider screening lets more off-topic questions through, so the rerun must check both.
+
+**7. Lessons learned.** Two safe-looking replies can mean different things to a user. And fixing a prompt to pass a known question is weak evidence; new questions are needed to show that it generalises.
+
+**8. Interview explanation**
+> "Our first evaluation got 31 of 33. The two misses weren't wrong answers; the system refused relevant questions as off-topic when it should have said 'not found'. We widened the screening rule and left that decision to the search. I'm careful with that score, because the questions were written by the same assistant that built the system."
+
+**Try it:** write three new questions of your own that should get "not found", and run them.
 
 ---
 
@@ -292,7 +310,7 @@ Full comparisons are in the [ADRs](../architecture/architecture_decisions/README
 | Refuse weak secrets | No deployment with "change-me" | The app will not start | Slightly more setup | Secret manager |
 | No server rendering | Every page needs login | Simpler | Blank page until scripts load | Reconsider for public pages |
 
-**Approved but not built:** deterministic ranking (ADR 0007). LangGraph deserves an honest answer: plain Python would also work, and it was chosen to make the branches visible.
+All approved features are now built. LangGraph deserves an honest answer: plain Python would also work, and it was chosen to make the branches visible.
 
 ---
 
@@ -363,11 +381,30 @@ Questions and passages are sent as labelled data, separate from the instructions
 Temporary faults are retried. Then the user sees a clear message, the attempt is logged with the step that failed, and login, documents and logs keep working.
 > "AI features fail with a clear message and everything else keeps working. We never make up an answer to cover a failure."
 
-## C. Recommendation (design only, not built)
+## C. Recommendation
 
-### Why not let the LLM choose products directly?
-The same request could rank differently each time, and the model could state a payload the product does not have. In the design, the model turns the request into fields and tags from a fixed list; code checks limits and ranks.
-> "The model is good at understanding a request but shouldn't be the authority on facts. So the design has it extract requirements, and code does the filtering and ranking, which we can test."
+### Why not let the LLM choose products?
+The same request could rank differently each time, and the model could invent a payload. The model's reply format has no field for a product, so it cannot pick one. Code ranks them.
+> "The model is good at understanding a request but shouldn't be the authority on facts. It fills in a form; code does the filtering and ranking, which we can test and repeat."
+
+### How are requirements identified, and what are need tags?
+The model fills in typed fields (lift, payload, runtime, languages, budget, lead time) and picks from 18 fixed purposes. A reviewed file links each product to purposes it is designed for and nearby ones. The page shows "What I understood", so the user can spot a misreading.
+**Limit:** if the model misreads the request, the ranking is correct for the wrong need. That is why it is shown.
+> "Tags are a shared vocabulary between the request and the catalogue. The user also sees how we read the request, because that's the one step that can go wrong quietly."
+
+### How are mandatory constraints, exact and partial matches handled?
+An exact match is designed for the purpose and meets every mandatory requirement. Others are partial, with each failure named by code. Scores only order products inside a group.
+**Example:** for medicine across three floors, CarryBot M3 is exact. CarryBot L6 is partial, because it is made for heavy linen.
+> "A cheap product can never buy its way past a failed requirement. Price only decides order among products that are already equal on requirements."
+
+### Why these weights?
+They are judgements: purpose 50, preferences 25, price 15, lead time 10. We tested four very different weightings, and for a request with one purpose and no conditions the first choice never changed.
+> "I wouldn't claim they're objectively right. What I can show is that the top choice for a simple request doesn't depend on them."
+
+### How do you prevent unsupported product claims?
+The model sees only catalogue facts for the ranked products. Code rejects a reason with a number that is not in those facts, or in the wrong language, and uses plain wording instead.
+**Limit:** an invented claim without a number could pass. Prices, delivery times and shortfalls are always written by code.
+> "The important facts never come from the model. It only writes the sentence around them, and we check the numbers."
 
 ## D. Backend, database and integration
 
@@ -409,10 +446,11 @@ Argon2 password hashes, secrets only in `.env`, no request bodies in logs, and v
 ## F. Testing
 
 ### How did you test it, and what are the limits?
-There are 86 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
+There are 140 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
 A scripted stand-in replaces Gemini in tests, so every branch can be forced. A separate command asks 33 real questions and checks the outcome, language and page.
-**Limits:** no load test, and the 33 questions have not yet been run against Gemini.
-> "We have automated tests against a real database, tests on the official documents, and we broke things on purpose: cancelled an upload, killed the server mid-job, stopped the database. What we haven't tested yet is load or answer quality."
+**Results so far:** 31 of 33 questions passed every check, and both misses were safe refusals.
+**Limits:** no load test. The question set is small and was written by the assistant, and a person must still confirm that each sentence is supported.
+> "We have automated tests against a real database, tests on the official documents, and we broke things on purpose: cancelled an upload, killed the server mid-job, stopped the database. On 33 real questions, 31 passed and the other two were safe refusals. What we haven't tested is load."
 
 ### What would you improve before production?
 HTTPS, single sign-on with MFA, a durable queue, malware scanning, backups with practised restores, separate database roles, and a model arrangement that suits government data.
@@ -424,10 +462,7 @@ Answers will be written from the real implementation, not in advance.
 
 | Question | Expected |
 |---|---|
-| What were your retrieval and citation results? | After the first evaluation run |
-| How are requirements identified and need tags used? | 28 December |
-| How are hard constraints, exact and partial matches handled? | 28 December |
-| How do you prevent unsupported product claims? How are recommendations tested? | 28 December |
+| How well does the recommender understand real requests? | After the first `eval-recommend` run |
 
 ---
 
@@ -445,7 +480,7 @@ Use Challenge 2. Say that the assistant ran the measurements, then explain backp
 - **Situation:** the plan could not reliably give three suitable products.
 - **Task:** choose between meeting the count and being strictly correct.
 - **Action:** I approved two labelled groups and required that partial matches never appear fully compliant.
-- **Result:** the design meets both aims. *Add the test results after 28 December.*
+- **Result:** the feature meets both aims, and tests confirm that partial matches never rank above exact ones.
 
 ### 5. Prioritising under a deadline
 - **Situation:** five days, with the first gone before any code existed.
@@ -469,7 +504,7 @@ Use Challenge 2. Say that the assistant ran the measurements, then explain backp
 - **Situation:** AI-assisted code can look right and be wrong.
 - **Task:** make sure claims are backed by evidence.
 - **Action:** I required approval before coding, a requirement-to-test matrix, and a rule against claiming untested success. I also checked the catalogue file against the brief.
-- **Result:** the status document separates tested from untested work. For example, answer quality is marked unknown until it is measured.
+- **Result:** the status document separates tested from untested work. For example, the first evaluation is reported with its two misses and its limits.
 
 ### 9. Speed and quality
 - **Situation:** shipping a ready-made index would have saved reviewers time.

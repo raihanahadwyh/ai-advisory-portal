@@ -8,6 +8,7 @@ const { user, logout } = useAuth()
       <NuxtLink to="/" class="brand">AI Advisory Portal</NuxtLink>
       <nav aria-label="Main">
         <NuxtLink to="/questions">Ask</NuxtLink>
+        <NuxtLink to="/recommendations">Find a solution</NuxtLink>
         <template v-if="user.role === 'admin'">
           <NuxtLink to="/admin/documents">Documents</NuxtLink>
           <NuxtLink to="/admin/logs">Query log</NuxtLink>

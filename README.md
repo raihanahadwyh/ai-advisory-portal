@@ -1,8 +1,8 @@
 # AI Advisory Portal
 
-A portal for a fictional Malaysian agency, Agensi Teknologi Awam (ATA). It answers questions from official documents with page citations. It will also recommend products from an 18-item catalogue.
+A portal for a fictional Malaysian agency, Agensi Teknologi Awam (ATA). It answers questions from official documents with page citations. It also recommends products from an 18-item catalogue.
 
-> **Status: in development.** Built: login, two roles, PDF indexing with OCR, cited answers in Bahasa Melayu and English, refusals, and the query log. **Not built yet:** product recommendations. Answer quality has not been measured yet. See [implementation status](docs/architecture/implementation_status.md).
+> **Status: in development.** Both features work. Recommendation quality has not been measured with real requests yet. See [implementation status](docs/architecture/implementation_status.md).
 
 ## Architecture
 
@@ -14,7 +14,7 @@ flowchart LR
     F --> D[("PDF files")]
     F --> X["Background indexing<br/>pypdfium2, Tesseract"]
     X --> P
-    F --> G["LangGraph<br/>question workflow"]
+    F --> G["LangGraph<br/>two workflows"]
     G --> P
     G --> L["Gemini"]
     X --> L
@@ -28,7 +28,7 @@ You need Docker with Compose, and a free Gemini API key from https://aistudio.go
 
 1. Copy `.env.example` to `.env` and replace every `change-me`. `JWT_SECRET` needs at least 32 characters, and the two account passwords at least 10. Set `GEMINI_API_KEY`.
 2. Run `docker compose up --build`.
-3. Open http://localhost:3000 and sign in with the admin or public account from `.env`.
+3. Open http://localhost:3000 (or the `PORTAL_PORT` you set) and sign in with the admin or public account from `.env`.
 
 If you change `POSTGRES_PASSWORD` later, run `docker compose down -v` first. **This deletes all stored data.**
 
@@ -99,7 +99,7 @@ Tests need the `portal_test` database, which they empty. The four tests on the o
 docker compose exec backend python -m app.cli eval
 ```
 
-This asks 33 questions in both languages, including some that should be declined, and reports correct outcomes, languages and pages. It uses your Gemini quota.
+This asks 33 questions in both languages, including some that should be declined, and reports correct outcomes, languages and pages. `eval-recommend` does the same with 25 needs. Add `--show` to print every answer. Both use your Gemini quota.
 
 ## Tools
 
@@ -118,8 +118,16 @@ Built with help from an AI coding assistant, as the brief allows.
 
 Questions and document passages are sent to Google Gemini. Google says it uses free-tier content to improve its products, so use only public documents with a free key. IC numbers, phone numbers and email addresses are masked before sending and logging.
 
+## Assumptions
+
+- When printed and PDF page numbers differ, citations show both.
+- If fewer than three products meet every requirement, partial matches are added under their own heading, with what they lack.
+- Admin accounts can use both features, as Public users can.
+- A budget is met only if the highest listed price fits. If only the lowest fits, the product is a partial match that may exceed the budget.
+
 ## Known limitations
 
+- Recommendations use catalogue data only. They are not a site, safety or procurement assessment.
 - Automatic checks cannot prove that every sentence is a faithful paraphrase. Check the cited page.
 - Text order can be wrong on pages with diagrams or several columns.
 - Background jobs run in the API process, so run one backend process only. Interrupted jobs are marked failed and can be run again.

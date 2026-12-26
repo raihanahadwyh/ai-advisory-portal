@@ -1,7 +1,7 @@
 # Implementation Roadmap: 25-29 December 2026
 
 **Deadline:** 29 December, 11:59 pm. **Internal target:** 6 pm the same day.
-**Status:** approved 26 December. Day 2 is complete, and the Day 3 code is built. Day 3 now begins with the first run against Gemini.
+**Status:** approved 26 December. The code planned for Days 2 to 4 is built. The remaining work is measuring, reviewing, hardening and submission.
 
 ## Starting position
 

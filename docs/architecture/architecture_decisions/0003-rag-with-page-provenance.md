@@ -1,6 +1,6 @@
 # ADR 0003: Retrieval with page-level provenance and an OCR fallback
 
-**Status:** Accepted. Built and tested with a stand-in model. Answer quality with Gemini is not yet measured.
+**Status:** Accepted. Built and evaluated once with Gemini; results are in `implementation_status.md`.
 **Date:** 26 December 2026
 
 ## Context and problem
@@ -48,4 +48,4 @@ A sentence that continues onto the next page is split. Diagrams and multi-column
 
 ## Verification
 
-Tests on the official files check page counts, sample text and the printed-page offset. Compared with the real text, OCR recovered a median of 96% of distinct words per page. Answer quality is not yet measured.
+Tests on the official files check page counts, sample text and the printed-page offset. Compared with the real text, OCR recovered a median of 96% of distinct words per page. In the first evaluation, an expected page was retrieved and cited for all 23 answerable questions.

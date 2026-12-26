@@ -45,7 +45,7 @@ th { font-size: .85rem; color: var(--muted); }
 .actions { white-space: nowrap; }
 .actions button + button { margin-left: .4rem; }
 .status { font-weight: 600; white-space: nowrap; }
-.status.indexed, .status.answered { color: var(--accent); }
+.status.indexed, .status.answered, .status.recommended { color: var(--accent); }
 .status.failed, .status.error { color: var(--bad); }
 
 textarea { display: block; width: 100%; min-height: 6rem; margin-top: .25rem; padding: .55rem .65rem; font: inherit; color: inherit; background: var(--panel); border: 1px solid #8b9895; border-radius: 6px; resize: vertical; }
@@ -58,5 +58,15 @@ textarea { display: block; width: 100%; min-height: 6rem; margin-top: .25rem; pa
 .sources li:target { background: #e7efed; }
 .excerpt { margin: .5rem 0 0; padding-left: .8rem; border-left: 3px solid var(--line); white-space: pre-line; font-size: .9rem; color: var(--muted); }
 .long { max-width: 24rem; overflow-wrap: anywhere; white-space: pre-line; }
+.products { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.product { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 8px; padding: 1rem; }
+.product.partial { border-top-color: #b98300; }
+.product h3 { margin: 0; font-size: 1.1rem; }
+.product p { margin: .6rem 0; }
+.product dl { display: grid; grid-template-columns: auto 1fr; gap: .15rem .8rem; margin: 0; font-size: .9rem; }
+.product dt { color: var(--muted); }
+.product dd { margin: 0; }
+.gaps { margin: .6rem 0; padding-left: 1.1rem; font-size: .92rem; }
+h2 { font-size: 1.2rem; margin: 1.4rem 0 .6rem; }
 .pager { display: flex; gap: .8rem; align-items: center; margin-top: 1rem; }
 @media (max-width: 40rem) { .upload { grid-template-columns: 1fr; } }

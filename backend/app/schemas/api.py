@@ -91,3 +91,29 @@ class LogOut(BaseModel):
 class LogPage(BaseModel):
     total: int
     items: list[LogOut]
+
+
+class RecommendationIn(BaseModel):
+    need: str = Field(min_length=2, max_length=1000)
+    clarification_of: int | None = None  # set when answering a clarifying question
+
+
+class ProductOut(BaseModel):
+    id: str
+    name: str
+    category: str
+    reason: str
+    price: str
+    lead_time_weeks: int
+    unmet: list[str]  # always written by code, never by the model
+    unmet_preferences: list[str]
+
+
+class RecommendationOut(BaseModel):
+    status: Literal["recommended", "clarifying", "no_match", "refused"]
+    language: Literal["ms", "en"]
+    message: str | None
+    clarification_id: int | None = None
+    understood: list[str]
+    exact: list[ProductOut]
+    partial: list[ProductOut]

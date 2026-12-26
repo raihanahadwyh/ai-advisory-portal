@@ -46,9 +46,30 @@ export interface LogEntry {
   user: string
   question: string
   answer: string
-  sources: Omit<Citation, 'excerpt'>[]
+  sources: (Omit<Citation, 'excerpt'> | { product: string; name: string; match: 'exact' | 'partial' })[]
   language: string | null
-  status: 'answered' | 'not_found' | 'refused' | 'error'
+  status: 'answered' | 'not_found' | 'recommended' | 'clarifying' | 'no_match' | 'refused' | 'error'
   model: string | null
   latency_ms: number
+}
+
+export interface Product {
+  id: string
+  name: string
+  category: string
+  reason: string
+  price: string
+  lead_time_weeks: number
+  unmet: string[]
+  unmet_preferences: string[]
+}
+
+export interface Recommendation {
+  status: 'recommended' | 'clarifying' | 'no_match' | 'refused'
+  language: 'ms' | 'en'
+  message: string | null
+  clarification_id: number | null
+  understood: string[]
+  exact: Product[]
+  partial: Product[]
 }

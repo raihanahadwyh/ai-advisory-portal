@@ -10,6 +10,9 @@ const error = ref('')
 const statusText: Record<LogEntry['status'], string> = {
   answered: 'Answered',
   not_found: 'Not found',
+  recommended: 'Recommended',
+  clarifying: 'Asked a question',
+  no_match: 'No match',
   refused: 'Refused',
   error: 'Error',
 }
@@ -26,6 +29,8 @@ async function load() {
     error.value = errorMessage(e)
   }
 }
+const sourceText = (s: LogEntry['sources'][number]) =>
+  'product' in s ? `${s.product} ${s.name}${s.match === 'partial' ? ' (partial)' : ''}` : `${s.document}, ${pageLabel(s)}`
 const time = (value: string) => new Date(value).toLocaleString('en-MY', { dateStyle: 'medium', timeStyle: 'short' })
 
 watch(offset, load)
@@ -35,17 +40,17 @@ onMounted(load)
 <template>
   <h1>Query log</h1>
   <p v-if="error" class="notice bad" role="alert">{{ error }}</p>
-  <p v-if="entries?.length === 0" class="muted">No questions yet.</p>
+  <p v-if="entries?.length === 0" class="muted">No requests yet.</p>
   <template v-else-if="entries">
     <div class="scroll">
       <table>
-        <thead><tr><th>Time and user</th><th>Question</th><th>Answer</th><th>Sources</th><th>Outcome</th></tr></thead>
+        <thead><tr><th>Time and user</th><th>Question or need</th><th>Answer</th><th>Sources</th><th>Outcome</th></tr></thead>
         <tbody>
           <tr v-for="e in entries" :key="e.id">
             <td>{{ time(e.created_at) }}<small>{{ e.user }}</small></td>
             <td class="long">{{ e.question }}</td>
             <td class="long">{{ e.answer }}</td>
-            <td class="long"><small v-for="s in e.sources" :key="s.number">{{ s.document }}, {{ pageLabel(s) }}</small></td>
+            <td class="long"><small v-for="(s, i) in e.sources" :key="i">{{ sourceText(s) }}</small></td>
             <td><span class="status" :class="e.status">{{ statusText[e.status] }}</span><small>{{ (e.latency_ms / 1000).toFixed(1) }} s</small></td>
           </tr>
         </tbody>

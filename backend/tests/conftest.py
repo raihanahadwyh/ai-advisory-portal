@@ -27,7 +27,7 @@ from sqlalchemy import text  # noqa: E402
 from app.core.security import failed_logins  # noqa: E402
 from app.database.session import get_engine, new_session  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services.questions import ai_requests  # noqa: E402
+from app.services.query_log import ai_requests  # noqa: E402
 
 BACKEND = Path(__file__).parents[1]
 
@@ -40,7 +40,7 @@ def schema():
 @pytest.fixture(autouse=True)
 def clean():
     with get_engine().begin() as connection:
-        connection.execute(text("TRUNCATE users, documents, document_pages RESTART IDENTITY CASCADE"))
+        connection.execute(text("TRUNCATE users, documents, document_pages, query_logs RESTART IDENTITY CASCADE"))
     failed_logins._events.clear()
     ai_requests._events.clear()
 

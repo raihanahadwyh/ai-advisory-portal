@@ -1,0 +1,23 @@
+{
+  "note": "Links each product to what it is for. Based only on the 'Use case' text in catalogue.csv. 'primary' means designed for it; 'related' means a nearby purpose, shown only as a partial match.",
+  "products": {
+    "P01": {"primary": ["medicine_delivery"], "related": ["heavy_transport", "food_delivery"]},
+    "P02": {"primary": ["heavy_transport"], "related": ["medicine_delivery", "food_delivery"]},
+    "P03": {"primary": ["food_delivery"], "related": ["medicine_delivery", "heavy_transport"]},
+    "P04": {"primary": ["visitor_reception"], "related": ["self_service_information", "virtual_assistant"]},
+    "P05": {"primary": ["self_service_information"], "related": ["visitor_reception", "virtual_assistant", "queue_management"]},
+    "P06": {"primary": ["virtual_assistant"], "related": ["self_service_information", "visitor_reception"]},
+    "P07": {"primary": ["outdoor_patrol"], "related": ["indoor_patrol"]},
+    "P08": {"primary": ["indoor_patrol"], "related": ["outdoor_patrol"]},
+    "P09": {"primary": ["equipment_inspection"], "related": ["aerial_survey"]},
+    "P10": {"primary": ["floor_scrubbing"], "related": ["vacuuming", "disinfection"]},
+    "P11": {"primary": ["vacuuming"], "related": ["floor_scrubbing", "disinfection"]},
+    "P12": {"primary": ["disinfection"], "related": ["floor_scrubbing", "vacuuming"]},
+    "P13": {"primary": ["video_analytics"], "related": ["indoor_patrol", "outdoor_patrol", "queue_management"]},
+    "P14": {"primary": ["queue_management"], "related": ["self_service_information"]},
+    "P15": {"primary": ["document_digitisation"], "related": []},
+    "P16": {"primary": ["remote_consultation"], "related": ["virtual_assistant"]},
+    "P17": {"primary": ["aerial_survey"], "related": ["equipment_inspection", "outdoor_patrol"]},
+    "P18": {"primary": ["education"], "related": []}
+  }
+}

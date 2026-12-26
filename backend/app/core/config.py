@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     public_email: str
     public_password: SecretStr
 
+    catalogue_file: Path = REPO_ROOT / "data" / "catalogue.csv"
+    product_tags_file: Path = REPO_ROOT / "data" / "product_tags.json"
     storage_dir: Path = REPO_ROOT / "storage" / "documents"
     max_upload_mb: int = 300
     max_pages: int = 1000

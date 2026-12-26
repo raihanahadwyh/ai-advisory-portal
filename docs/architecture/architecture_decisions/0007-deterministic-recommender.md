@@ -1,6 +1,6 @@
 # ADR 0007: Code ranks products; the model reads and explains
 
-**Status:** Accepted. Not yet built.
+**Status:** Accepted. Built. The rules are tested; the model's reading of real requests is not yet measured.
 **Date:** 26 December 2026
 
 ## Context and problem
@@ -25,7 +25,7 @@ LLM ranks directly; embedding similarity; rules with fixed need tags.
 
 ## Selected approach
 
-The model fills typed requirements and picks need tags from a fixed list. Code checks mandatory limits, scores tag matches and forms two groups: exact matches, then partial matches with each unmet requirement named.
+The model fills typed requirements and picks need tags from a fixed list. Code checks mandatory limits, scores tag matches and forms two groups: exact matches, then partial matches with each unmet requirement named. A product is exact only if it is *designed for* the purpose. Order: exact first, then designed for the purpose, then fewest failures (a price that may fit counts as half), then score (purpose 50, preferences 25, price 15, lead time 10). The model writes only the reasons, after ranking. If a reason fails a check or the service is down, plain wording replaces it.
 
 ## Technical justification
 
@@ -41,8 +41,8 @@ Eighteen products fit in memory, so ranking time is negligible.
 
 ## Consequences and trade-offs
 
-Tags and weights are judgements. They will sit in one reviewed file and be tested for sensitivity.
+Tags and weights are judgements. Tags sit in `data/product_tags.json`. For a request with one purpose and no conditions, the first choice stays the same under four very different weightings; lower places can change.
 
 ## Verification
 
-Twenty scenarios, including pairs that must change the order. Revisit if the catalogue grows beyond manual tagging.
+Rule tests, plus 25 scenarios in `backend/evals/recommendations.json` that cover all 18 products. Revisit if the catalogue grows beyond manual tagging.
