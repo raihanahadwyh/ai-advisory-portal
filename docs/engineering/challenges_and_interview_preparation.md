@@ -35,6 +35,7 @@ An AI coding assistant wrote the code and ran the investigations below. The brie
 | 10 | Relevant questions were refused as off-topic | Fixed; the two cases pass, new ones needed |
 | 11 | The model guessed a condition the user never gave | Fixed and confirmed by a real run |
 | 12 | Every check passed, but a sentence was wrong | Causes fixed; awaiting a rerun |
+| 13 | Thousands of moving particles without slowing the page | Built and tested; not measured on a real graphics card |
 
 ## Challenge 1: A PDF that looked fine contained no text
 
@@ -338,6 +339,27 @@ Reading the reasons exposed a second fault that every automatic check had passed
 > "An answer listing seven principles turned one principle into two. Every automatic check had passed. The cause was ours: we'd limited answers to six statements, so seven items had to be squeezed. We raised the limit and asked for one item per statement. In another case we simply stopped asking the model to write something our code already showed. Both came from reading the outputs, not from the score."
 
 **Try it:** ask for the seven principles in both languages and count them against PDF page 9 of the JDN guideline.
+
+## Challenge 13: Thousands of moving particles without slowing the page
+
+**1. Context.** The redesign asked for a real-time particle network on the public page, with 10,000 to 20,000 particles on a desktop.
+
+**2. Problem encountered.** Comparing every particle with every other is about 98 million pairs for 14,000 particles. Doing that each frame, then sending new positions to the graphics card, would make the page slow.
+
+**3. Investigation and root cause.** The cost is in two places: finding neighbours and moving data. Neither has to happen each frame if neighbours stay neighbours.
+
+**4. Solutions considered.** Recalculate links every few frames, use a background worker, or **find links once and let the graphics card move everything**.
+
+**5. Implemented solution.** A grid search runs once, making about 3,400 links between 2,520 of the particles. Each particle is compared only with those in nearby boxes. Slow, wide waves move close particles almost together, so links stay short. Lines use the same formula at both ends, so they never come apart. JavaScript sends only the time and pointer position each frame.
+
+**6. Verification.** A unit test compares the grid search with checking every pair. In the browser: 20 visits left one canvas and no lost graphics contexts. The first slow-device test showed quality dropping too slowly, because it counted 45 frames before judging. It now also judges after one second. *Not yet measured on a real graphics card.*
+
+**7. Lessons learned.** Avoiding work is better than speeding it up. And test the slow path on purpose: ours existed but reacted too late to help.
+
+**8. Interview explanation**
+> "Checking every pair of 14,000 particles is about 98 million comparisons, far too many per frame. So links are found once with a grid search, and the graphics card does all the movement. If a device is slow, quality steps down. If someone prefers reduced motion or has no WebGL, they get a still background, and the page works the same."
+
+**Try it:** open the landing page, press *Pause background*, then turn on reduced motion in Windows (Settings, Accessibility, Visual effects) and reload.
 
 ---
 

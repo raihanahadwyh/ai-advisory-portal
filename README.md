@@ -93,6 +93,14 @@ pytest
 
 Tests need the `portal_test` database, which they empty. The four tests on the official PDFs are skipped unless the files are in `data/documents` under the names listed in `tests/test_extraction.py`.
 
+Frontend checks:
+
+```bash
+cd frontend
+npm test
+npm run typecheck
+```
+
 ### Check answer quality
 
 ```bash
@@ -105,7 +113,7 @@ This asks 33 questions in both languages, including some that should be declined
 
 | Purpose | Tool |
 |---|---|
-| Frontend | Nuxt 4, Vue, TypeScript |
+| Frontend | Nuxt 4, Vue, TypeScript, Three.js (landing page animation) |
 | Backend | FastAPI, SQLAlchemy, Alembic, Pydantic |
 | Database | PostgreSQL 16, pgvector |
 | PDF text and OCR | pypdfium2, Tesseract |

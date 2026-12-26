@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import type { DocumentStatus, PortalDocument } from '~/types/api'
+import type { Tone } from '~/components/StatusBadge.vue'
 
+useHead({ title: 'Documents | AI Advisory Portal' })
 const documents = ref<PortalDocument[]>()
 const error = ref('')
 const uploading = ref(false)
 const fileInput = useTemplateRef<HTMLInputElement>('file')
 const name = ref('')
+const uploaded = ref('') // confirms the last upload
+const dialog = useTemplateRef('dialog')
 
 const statusText: Record<DocumentStatus, string> = {
   uploaded: 'Waiting',
@@ -15,6 +19,7 @@ const statusText: Record<DocumentStatus, string> = {
   indexed: 'Searchable',
   failed: 'Failed',
 }
+const statusTone = (s: DocumentStatus): Tone => (s === 'indexed' ? 'good' : s === 'failed' ? 'bad' : s === 'extracted' ? 'warn' : 'plain')
 const isBusy = (d: PortalDocument) => ['uploaded', 'processing', 'indexing'].includes(d.status)
 
 async function load() {
@@ -35,27 +40,31 @@ async function upload() {
   const file = fileInput.value?.files?.[0]
   if (!file) return
   uploading.value = true
+  uploaded.value = ''
   await attempt(async () => {
     const body = new FormData()
     body.append('file', file)
     if (name.value.trim()) body.append('name', name.value.trim())
     await $fetch('/api/documents', { method: 'POST', body })
+    uploaded.value = name.value.trim() || file.name
     name.value = ''
     fileInput.value!.value = ''
   })
   uploading.value = false
 }
 
-function remove(d: PortalDocument) {
-  if (confirm(`Delete "${d.name}"? This cannot be undone.`)) {
-    attempt(() => $fetch(`/api/documents/${d.id}`, { method: 'DELETE' }))
-  }
+async function remove(d: PortalDocument) {
+  const yes = await dialog.value!.ask({
+    title: 'Delete this document?', body: `"${d.name}" and its search index will be removed. This cannot be undone.`, action: 'Delete', danger: true,
+  })
+  if (yes) attempt(() => $fetch(`/api/documents/${d.id}`, { method: 'DELETE' }))
 }
-function processAgain(d: PortalDocument) {
+async function processAgain(d: PortalDocument) {
   // Rebuilding repeats every AI call, so an accidental click would waste quota.
-  const rebuild = d.status === 'indexed'
-  if (rebuild && !confirm(`Rebuild "${d.name}"? It cannot be searched until this finishes.`)) return
-  attempt(() => $fetch(`/api/documents/${d.id}/process`, { method: 'POST' }))
+  const yes = d.status !== 'indexed' || await dialog.value!.ask({
+    title: 'Rebuild this document?', body: `"${d.name}" cannot be searched until this finishes, and it uses AI quota.`, action: 'Rebuild',
+  })
+  if (yes) attempt(() => $fetch(`/api/documents/${d.id}/process`, { method: 'POST' }))
 }
 
 function pageSummary(d: PortalDocument) {
@@ -77,34 +86,55 @@ onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <template>
-  <h1>Documents</h1>
+  <PageHeader title="Documents" description="Upload the PDFs that answers are drawn from. A document can be used once its status is Searchable." />
+
   <form class="panel upload" @submit.prevent="upload">
     <label>PDF file <input ref="file" type="file" accept="application/pdf,.pdf" required></label>
     <label>Name shown in citations <input v-model="name" maxlength="200" placeholder="Uses the filename if empty"></label>
     <button class="primary" :disabled="uploading">{{ uploading ? 'Uploading…' : 'Upload' }}</button>
   </form>
-  <p v-if="error" class="notice bad" role="alert">{{ error }}</p>
+  <div class="messages">
+    <p v-if="error" class="notice bad" role="alert">{{ error }}</p>
+    <p v-if="uploaded" class="notice good" role="status">Uploaded "{{ uploaded }}". Its progress is shown below.</p>
+  </div>
 
-  <p v-if="documents?.length === 0" class="muted">No documents yet.</p>
-  <div v-else-if="documents" class="scroll">
+  <LoadingLine v-if="!documents && !error">Loading documents…</LoadingLine>
+  <p v-else-if="documents?.length === 0" class="empty">No documents yet. Upload a PDF to start answering questions.</p>
+  <div v-else-if="documents" class="table">
     <table>
       <thead><tr><th>Name</th><th>Pages</th><th>Size</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
       <tbody>
         <tr v-for="d in documents" :key="d.id">
-          <td>{{ d.name }}<small>{{ d.original_filename }}</small></td>
-          <td>{{ d.page_count }}<small>{{ pageSummary(d) }}</small></td>
-          <td>{{ megabytes(d.size_bytes) }}</td>
-          <td>
-            <span class="status" :class="d.status">{{ statusText[d.status] }}</span>
-            <small v-if="d.status === 'indexing'">{{ d.chunks_indexed }} of {{ d.chunks_total }} passages</small>
+          <td class="name"><strong>{{ d.name }}</strong><small>{{ d.original_filename }}</small></td>
+          <td data-label="Pages" class="number">{{ d.page_count }}<small>{{ pageSummary(d) }}</small></td>
+          <td data-label="Size" class="number size">{{ megabytes(d.size_bytes) }}</td>
+          <td data-label="Status">
+            <StatusBadge :tone="statusTone(d.status)">{{ statusText[d.status] }}</StatusBadge>
+            <template v-if="d.status === 'indexing'">
+              <progress :value="d.chunks_indexed" :max="d.chunks_total || 1" :aria-label="`Indexing ${d.name}`" />
+              <small>{{ d.chunks_indexed }} of {{ d.chunks_total }} passages</small>
+            </template>
             <small v-if="d.error || d.warning">{{ d.error || d.warning }}</small>
           </td>
-          <td class="actions">
-            <button :disabled="isBusy(d)" @click="processAgain(d)">{{ d.status === 'indexed' ? 'Rebuild' : 'Continue' }}</button>
-            <button :disabled="isBusy(d)" @click="remove(d)">Delete</button>
+          <td>
+            <div class="actions">
+              <button class="compact" :disabled="isBusy(d)" :aria-label="`${d.status === 'indexed' ? 'Rebuild' : 'Continue'} ${d.name}`" @click="processAgain(d)">{{ d.status === 'indexed' ? 'Rebuild' : 'Continue' }}</button>
+              <button class="compact danger" :disabled="isBusy(d)" :aria-label="`Delete ${d.name}`" @click="remove(d)">Delete</button>
+            </div>
           </td>
         </tr>
       </tbody>
     </table>
   </div>
+  <ConfirmDialog ref="dialog" />
 </template>
+
+<style scoped>
+.upload { display: grid; grid-template-columns: 1fr 1fr auto; gap: var(--s5); align-items: end; }
+.messages { display: grid; gap: var(--s3); margin: var(--s5) 0; }
+.name { max-width: 24rem; }
+.size { white-space: nowrap; }
+.actions { display: flex; justify-content: flex-end; gap: var(--s2); }
+progress { display: block; width: 9rem; height: 6px; margin: var(--s2) 0 var(--s1); accent-color: var(--accent); }
+@media (max-width: 48rem) { .upload { grid-template-columns: 1fr; } .actions { justify-content: flex-start; } }
+</style>

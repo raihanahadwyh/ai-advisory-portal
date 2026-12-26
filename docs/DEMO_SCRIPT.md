@@ -4,8 +4,8 @@
 
 | Time | Show | Say |
 |---|---|---|
-| 0:00 | Login page | "This portal answers questions from official documents and recommends technology. It runs with one Docker command." |
-| 0:15 | Sign in as **Admin**, Documents | "The Admin manages the documents. Each page is read as text, or with OCR if it's a scan." Upload one small PDF, then delete it |
+| 0:00 | Landing page, then **Sign in** | "This portal answers questions from official documents and recommends technology. It runs with one Docker command." |
+| 0:15 | Sign in as **Admin**, Documents | "The Admin manages the documents. Each page is read as text, or with OCR if it's a scan." Upload one small PDF, then delete it and confirm |
 | 0:50 | Sign out, sign in as **Public user** | "A public user can't see documents or logs. The server enforces that, not only the menu." |
 | 1:05 | Ask: *What share of GDP should the digital economy contribute under MyDIGITAL?* | "Every statement has a source." Open the passage. "The page number comes from our database, not from the model." |
 | 1:35 | Ask: *Apakah tujuh prinsip etika AI untuk sektor awam?* | "The same in Bahasa Melayu. Printed and PDF page numbers differ here, so it shows both." |

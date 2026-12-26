@@ -74,6 +74,24 @@ Reading run 3 also found one wrong sentence that passed every check: it called "
 
 **Run 2.** A request for a cooking machine was refused as off-topic, although run 1 had handled the same request correctly. Replies vary between runs. One reason was also garbled ("supports lift use is not supported"). The model no longer describes shortfalls, because code lists them already, and the rule for off-topic requests is clearer. Two new cases were added. **Not yet rerun.**
 
+## Redesign
+
+Implemented and tested in Chromium on 26 December, against the real backend with a **stand-in for Gemini**. Not yet run in Docker or with real Gemini. No backend file changed. Reasons are in [ADR 0009](architecture_decisions/0009-public-landing-page-and-particle-network.md).
+
+| Check | Result |
+|---|---|
+| Browser checks: both roles, every page, upload, rebuild, delete, answers, citations, refusals, clarification, recommendations, log | 68 of 68 |
+| No sideways scrolling at 820, 390 and 320 pixels wide | Every page except the error page, which was not checked |
+| Automated accessibility scan (axe-core, WCAG 2.2 AA rules) | No violations on 7 pages. Text over the landing page and sign-in gradients could not be scored automatically |
+| Reduced motion, no WebGL, no JavaScript | Still frame; plain background; landing page readable |
+| 20 trips between the landing and sign-in pages | One canvas, no lost graphics contexts |
+| Forced slow device | Quality stepped down through all four levels |
+| Frontend unit tests, type check, clean install and build | Pass |
+
+**Speed:** 60 frames a second at 1440 x 900 with a software renderer, which is the only kind available where this was tested. It has not been measured on a real graphics card or phone. Safari and Firefox were not tested.
+
+**Console messages:** the only error in normal use is a 401 when a signed-out visitor opens the sign-in page. It is how the existing login check works, and is harmless.
+
 ## Known limitations
 
 - Pages with diagrams or several columns can have text in the wrong order.

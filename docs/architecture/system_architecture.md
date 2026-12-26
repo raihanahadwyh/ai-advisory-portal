@@ -20,7 +20,8 @@ flowchart LR
 
 | Part | Folder | Responsibility |
 |---|---|---|
-| Frontend | `frontend/app` | Pages. Hides what a role cannot use, but does not enforce it |
+| Frontend | `frontend/app` | Public landing page and signed-in pages. Hides what a role cannot use, but does not enforce it |
+| Landing animation | `frontend/app/particles` | Decorative. Has no access to application data |
 | Proxy | `frontend/server/api` | Forwards `/api` on the same origin, streaming large uploads |
 | API | `backend/app/api` | Input checks, login, roles |
 | Services | `backend/app/services` | Business rules, database access, the query log |

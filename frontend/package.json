@@ -9,15 +9,19 @@
     "dev": "nuxt dev",
     "build": "nuxt build",
     "typecheck": "nuxt typecheck",
+    "test": "node --experimental-strip-types --no-warnings --test tests/*.test.ts",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
     "nuxt": "4.7.1",
+    "three": "0.188.0",
     "vue": "3.5.48",
     "vue-router": "5.7.7"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
+    "@types/three": "0.188.0",
     "typescript": "6.0.3",
     "vue-tsc": "3.4.4"
   }
