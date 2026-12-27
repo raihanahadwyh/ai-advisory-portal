@@ -1,7 +1,7 @@
 """PDF to page text. Each page is handled on its own: PDF text first, OCR only if needed."""
 
+import ctypes
 import re
-import threading
 import unicodedata
 from collections import Counter
 from collections.abc import Iterator
@@ -9,17 +9,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pypdfium2 as pdfium
+import pypdfium2.raw as raw
 
+from app.ai.ingestion.injection import find
 from app.ai.rag.ocr import OcrEngine, OcrError
 from app.database.models import ExtractionMethod
 
-# PDFium is not thread-safe, and uploads and background jobs run in different
-# threads. Every PDFium call must hold this lock. OCR runs outside it.
-_PDFIUM_LOCK = threading.Lock()
+# Runs only inside ingestion/worker.py, in a process with a single thread: PDFium is not thread-safe.
+_MAX_PIXELS = 60_000_000  # a page with absurd dimensions must not fill the memory
 
 
 class PdfError(Exception):
-    """The file cannot be processed. The message is safe to show to an admin."""
+    """The file cannot be processed. The message is a short code, safe to show to an admin."""
 
 
 @dataclass
@@ -30,30 +31,18 @@ class ExtractedPage:
     ocr_confidence: float | None = None
     printed_page: int | None = None
     ocr_error: str | None = None
-
-
-def count_pages(path: Path) -> int:
-    """Open the file to prove that it is a readable PDF."""
-    with _PDFIUM_LOCK:
-        pdf = _open(path)
-        try:
-            return len(pdf)
-        finally:
-            pdf.close()
+    hidden: bool = False  # text that a reader cannot see gives orders to an AI
 
 
 def extract_pages(
-    path: Path, ocr: OcrEngine, *, min_characters: int, min_confidence: float, dpi: int
+    path: Path, ocr: OcrEngine, *, min_characters: int, min_confidence: float, dpi: int, only: list[int] | None = None
 ) -> Iterator[ExtractedPage]:
-    with _PDFIUM_LOCK:
-        pdf = _open(path)
-        total = len(pdf)
+    pdf = _open(path)
     try:
-        for index in range(total):
+        for index in range(len(pdf)) if only is None else [number - 1 for number in only]:
             yield _extract_page(pdf, index, ocr, min_characters, min_confidence, dpi)
     finally:
-        with _PDFIUM_LOCK:
-            pdf.close()
+        pdf.close()
 
 
 def _open(path: Path) -> pdfium.PdfDocument:
@@ -61,39 +50,55 @@ def _open(path: Path) -> pdfium.PdfDocument:
         return pdfium.PdfDocument(path)
     except pdfium.PdfiumError as exc:
         if "password" in str(exc).lower():
-            raise PdfError("The PDF is password-protected.") from exc
-        raise PdfError("The file is damaged or is not a valid PDF.") from exc
+            raise PdfError("encrypted") from exc
+        raise PdfError("damaged") from exc
 
 
 def _extract_page(
     pdf, index: int, ocr: OcrEngine, min_characters: int, min_confidence: float, dpi: int
 ) -> ExtractedPage:
-    with _PDFIUM_LOCK:
-        page = pdf[index]
-        try:
-            raw = page.get_textpage().get_text_range()
-            image = None if has_usable_text(raw, min_characters) else _render(page, dpi)
-        finally:
-            page.close()
+    page = pdf[index]
+    try:
+        found = page.get_textpage().get_text_range()
+        image = None if has_usable_text(found, min_characters) else _render(page, dpi)
+        hidden = bool(find(found)) and _is_hidden(page)
+    finally:
+        page.close()
 
-    text = clean_text(raw)
+    text = clean_text(found)
     method = ExtractionMethod.TEXT if text else ExtractionMethod.EMPTY
     if image is None:
-        return ExtractedPage(index + 1, text, method)
+        return ExtractedPage(index + 1, text, method, hidden=hidden)
     try:
         result = ocr.recognise(image)
     except OcrError as exc:
-        return ExtractedPage(index + 1, text, method, ocr_error=str(exc))
+        return ExtractedPage(index + 1, text, method, ocr_error=str(exc), hidden=hidden)
     recognised = clean_text(result.text)
     # A chapter cover may have little text but still be read correctly from the
     # PDF, so OCR wins only when it is confident and finds more.
     if result.confidence >= min_confidence and _characters(recognised) > _characters(text):
         return ExtractedPage(index + 1, recognised, ExtractionMethod.OCR, round(result.confidence, 1))
-    return ExtractedPage(index + 1, text, method)
+    return ExtractedPage(index + 1, text, method, hidden=hidden)
 
 
 def _render(page, dpi: int):
-    return page.render(scale=dpi / 72, grayscale=True).to_pil()
+    width, height = page.get_size()
+    scale = min(dpi / 72, (_MAX_PIXELS / max(width * height, 1)) ** 0.5)
+    return page.render(scale=scale, grayscale=True).to_pil()
+
+
+def _is_hidden(page) -> bool:
+    """Whether the orders to an AI are in text that a reader would not see: tiny, white or invisible."""
+    text, unseen = page.get_textpage(), []
+    for index in range(text.count_chars()):
+        red, green, blue, alpha = (ctypes.c_uint() for _ in range(4))
+        raw.FPDFText_GetFillColor(text, index, red, green, blue, alpha)
+        faint = min(red.value, green.value, blue.value) >= 240 or alpha.value < 25
+        tiny = raw.FPDFText_GetFontSize(text, index) < 4
+        invisible = raw.FPDFTextObj_GetTextRenderMode(raw.FPDFText_GetTextObject(text, index)) == 3
+        if faint or tiny or invisible:
+            unseen.append(chr(raw.FPDFText_GetUnicode(text, index)))
+    return bool(find("".join(unseen)))
 
 
 def _characters(text: str) -> int:
@@ -112,7 +117,7 @@ def clean_text(raw: str) -> str:
     text = unicodedata.normalize("NFC", raw).replace("\r\n", "\n").replace("\r", "\n")
     # PDFium marks a hyphen at a line break with U+FFFE.
     text = re.sub("\ufffe\n?", "", text).replace("\u00ad", "")
-    text = "".join(c for c in text if c == "\n" or unicodedata.category(c) not in ("Cc", "Co"))
+    text = "".join(c for c in text if c == "\n" or unicodedata.category(c) not in ("Cc", "Cf", "Co"))
     text = re.sub(r"[^\S\n]+", " ", text)
     text = re.sub(r" ?\n ?", "\n", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()

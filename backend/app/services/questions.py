@@ -5,60 +5,126 @@ from sqlalchemy.orm import Session
 from app.ai.gemini import Embedder, Llm
 from app.ai.rag import prompts
 from app.ai.rag.graph import QaState, build_graph
-from app.ai.rag.retrieval import Evidence, search
+from app.ai.rag.retrieval import Evidence, Scope, drop_orders, search
 from app.ai.workflow import Trace
 from app.core.config import get_settings
+from app.core.errors import AppError
 from app.core.privacy import mask_identifiers
-from app.database.models import User
-from app.schemas.api import AnswerOut, CitationOut, StatementOut
+from app.database.models import Classification, Document
+from app.schemas.api import AnswerOut, CitationOut, DocumentRef, PassageOut, StatementOut
+from app.services.callers import Caller
+from app.services.documents import readable_documents
 from app.services.query_log import check_rate, logged_request
 
 
-def run_workflow(db: Session, llm: Llm, embedder: Embedder, question: str, trace: Trace) -> QaState:
+def run_workflow(
+    db: Session, llm: Llm, embedder: Embedder, question: str, trace: Trace, documents: list[Document]
+) -> QaState:
     settings = get_settings()
-    floor = settings.min_similarity
-    graph = build_graph(llm, embedder, lambda vector, language: search(db, vector, settings.index_id, language, floor))
-    return graph.invoke({"question": question, "trace": trace})
+    # Decided from the reader's role before any search, so a passage they may not read never reaches the model.
+    scope = Scope(tuple(d.id for d in documents), settings.index_id, settings.min_similarity)
+
+    def find(vector, language) -> list[Evidence]:
+        evidence, dropped = drop_orders(db, search(db, vector, language, scope))
+        if dropped:
+            trace.notes.append(f"Passages held back because they give orders to an AI: {dropped}")
+        return evidence
+
+    graph = build_graph(llm, embedder, find, settings.verify_answers)
+    return graph.invoke({"question": question, "searched": len(documents), "trace": trace})
 
 
-def ask(db: Session, llm: Llm, embedder: Embedder, user: User, question: str) -> AnswerOut:
-    check_rate(user)
+def ask(
+    db: Session, llm: Llm, embedder: Embedder, caller: Caller, question: str, document_ids: list[int] | None = None
+) -> AnswerOut:
+    documents = readable_documents(db, caller.classifications)
+    if document_ids:
+        # Unknown and forbidden documents are treated alike, so the reply says nothing about them.
+        documents = [d for d in documents if d.id in document_ids]
+        if not documents:
+            raise AppError(404, "no_such_document", "The chosen documents are not available.")
+    check_rate(db, caller)
     question = mask_identifiers(question.strip())
     trace = Trace()
-    versions = {"prompt_version": prompts.VERSION, "embedding_model": embedder.name}
-    with logged_request(db, "question", user, question, llm.name, trace, versions) as entry:
-        answer = to_answer(run_workflow(db, llm, embedder, question, trace))
+    versions = {
+        "prompt_version": prompts.VERSION, "embedding_model": embedder.name, "documents": [d.id for d in documents],
+    }  # fmt: skip
+    with logged_request(db, "question", caller, question, llm.name, trace, versions) as entry:
+        answer = to_answer(run_workflow(db, llm, embedder, question, trace, documents), documents)
         entry.status, entry.language = answer.status, answer.language
-        entry.answer = answer.message or "\n".join(s.text for s in answer.statements)
-        entry.sources = [c.model_dump(exclude={"excerpt"}) for c in answer.citations]
-        return answer
+        lines = [answer.message or "", answer.intro or "", *(s.text for s in answer.statements)]
+        lines += [f"[not found: {part}]" for part in answer.not_covered]
+        entry.answer = "\n".join(line for line in lines if line)
+        entry.sources = [
+            c.model_dump(include={"number", "document", "version", "pdf_page", "printed_page"})
+            for c in answer.citations
+        ]
+    answer.reference = entry.reference
+    return answer
 
 
-def to_answer(state: QaState) -> AnswerOut:
+def reference(document: Document) -> DocumentRef:
+    return DocumentRef(id=document.id, name=document.name, issuer=document.issuer, version=document.version,
+                       restricted=document.classification == Classification.TERHAD)  # fmt: skip
+
+
+def to_answer(state: QaState, documents: list[Document]) -> AnswerOut:
     """Number the cited pages in reading order. Pages come from the database, never from the model."""
+    by_id = {d.id: d for d in documents}
     numbers: dict[tuple[int, int], int] = {}
     citations: list[CitationOut] = []
 
-    def cite(evidence: Evidence) -> int:
+    def cite(evidence: Evidence, span: tuple[int, int]) -> int:
         key = (evidence.document_id, evidence.pdf_page)
         if key not in numbers:
             numbers[key] = len(numbers) + 1
+            source = reference(by_id[evidence.document_id])
             citations.append(
                 CitationOut(
                     number=numbers[key],
-                    document=evidence.document,
+                    document_id=source.id,
+                    document=source.name,
+                    issuer=source.issuer,
+                    version=source.version,
                     pdf_page=evidence.pdf_page,
                     printed_page=evidence.printed_page,
-                    excerpt=evidence.text,
+                    passages=[],
                 )
             )
+        passages = citations[numbers[key] - 1].passages
+        passage = next((p for p in passages if p.text == evidence.text), None)
+        if passage is None:
+            passage = PassageOut(text=evidence.text, highlights=[])
+            passages.append(passage)
+        passage.highlights = _merge([*passage.highlights, span])
         return numbers[key]
 
     statements = [
-        StatementOut(text=s.text, citations=list(dict.fromkeys(cite(state["evidence"][n - 1]) for n in s.evidence)))
+        StatementOut(
+            text=s.text,
+            citations=list(dict.fromkeys(cite(state["evidence"][c.passage - 1], c.span) for c in s.citations)),
+        )
         for s in state.get("statements", [])
     ]
     return AnswerOut(
-        status=state["status"], language=state["language"], message=state.get("message"),
-        statements=statements, citations=citations,
-    )  # fmt: skip
+        status=state["status"],
+        language=state["language"],
+        message=state.get("message"),
+        intro=state.get("intro"),
+        statements=statements,
+        citations=citations,
+        not_covered=state.get("not_covered", []) if statements else [],
+        searched=[reference(d) for d in documents] if state["status"] != "refused" else [],
+        separate=[reference(by_id[i]) for i in state.get("separate", []) if statements],
+        verified=state.get("verified", False),
+    )
+
+
+def _merge(spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    merged: list[tuple[int, int]] = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        else:
+            merged.append((start, end))
+    return merged

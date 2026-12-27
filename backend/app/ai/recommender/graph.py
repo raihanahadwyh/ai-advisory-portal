@@ -4,8 +4,11 @@ language -> understand -> rank -> explain -> END
                 |           |
                 |        no_match
                 +-> refuse, clarify (once) or no_match
+
+When the user has already corrected the requirements, it starts at rank and calls no model.
 """
 
+import re
 from typing import Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -15,11 +18,20 @@ from app.ai.gemini import AiError, Llm
 from app.ai.language import Language, detect_language
 from app.ai.recommender import texts
 from app.ai.recommender.catalogue import NeedTag, Product
-from app.ai.recommender.ranking import Match, Needs, rank
+from app.ai.recommender.ranking import (
+    Conditions,
+    Match,
+    Needs,
+    Requirement,
+    Result,
+    impossible,
+    rank,
+    recommended,
+)
 from app.ai.workflow import Trace, call_model, figures, timed
 
 
-class Understanding(Needs):
+class Understanding(Conditions):
     """The model's whole reply. It has no field for a product, so it cannot choose one."""
 
     # Make the model fill in every field, even with null, so nothing is skipped by accident.
@@ -40,21 +52,58 @@ class Reasons(BaseModel):
     reasons: list[Reason]
 
 
+Outcome = Literal[
+    "matched", "closest", "unmet", "not_covered", "still_vague", "clarify", "off_topic", "unsafe", "personal_data"
+]
+
+
 class RecommendState(TypedDict, total=False):
     request: str
     already_asked: bool
     language: Language | None
     understanding: Understanding
-    matches: list[Match]
+    needs: Needs
+    basis: dict[Requirement, str]  # the user's words behind each assumption
+    use_model: bool
+    matches: list[Match]  # every related product, classified
+    shown: list[Match]
     reasons: dict[str, str]
     status: Literal["recommended", "clarifying", "no_match", "refused"]
+    outcome: Outcome
     message: str | None
     trace: Trace
 
 
-def build_graph(llm: Llm, products: list[Product]):
+def interpret(found: Understanding, request: str) -> tuple[Needs, dict[Requirement, str], list[str]]:
+    """Keep only what the user's words support. A floor count suggests a lift, so it becomes an open question."""
+    needs = Needs.model_validate(found.model_dump(include=set(Conditions.model_fields)))
+    notes, basis = [], {}
+    needs.tags = list(dict.fromkeys(needs.tags))
+    needs.any_purpose = needs.any_purpose and len(needs.tags) > 1
+    if needs.setting and not texts.mentions_setting(request, needs.setting):
+        notes.append(f"Ignored a guessed setting: {needs.setting}")
+        needs.setting = None
+    if not texts.mentions_number(request):
+        for name in ("min_payload_kg", "min_runtime_hours", "max_budget_rm", "max_lead_time_weeks"):
+            if getattr(needs, name):
+                notes.append(f"Ignored a guessed number: {name}")
+                setattr(needs, name, None)
+    if texts.mentions_lift(request):
+        needs.lift_required = needs.lift_required or None
+    elif floors := texts.mentioned_floors(request):
+        needs.lift_required, needs.assumed = True, [Requirement.LIFT]
+        needs.preferences = [r for r in needs.preferences if r != Requirement.LIFT]
+        basis[Requirement.LIFT] = floors
+    elif needs.lift_required:
+        notes.append("Ignored a guessed lift requirement")
+        needs.lift_required = None
+    needs.unsupported = [p.strip()[:120] for p in needs.unsupported if p.strip()]
+    return needs, basis, notes
+
+
+def build_graph(llm: Llm | None, products: list[Product]):
     def language(state: RecommendState) -> RecommendState:
-        return {"language": detect_language(state["request"])}
+        return {"language": state.get("language") or detect_language(state["request"])}
 
     def understand(state: RecommendState) -> RecommendState:
         known = state["language"]
@@ -65,59 +114,71 @@ def build_graph(llm: Llm, products: list[Product]):
         if state["already_asked"]:
             instructions += texts.SECOND_TRY
         result = call_model(llm, state["trace"], instructions, {"request": state["request"]}, Understanding)
-        result.tags = list(dict.fromkeys(result.tags))
-        if result.setting and not texts.mentions_setting(state["request"], result.setting):
-            state["trace"].notes.append(f"Ignored a guessed setting: {result.setting}")
-            result.setting = None
-        return {"understanding": result, "language": known or result.language}
+        needs, basis, notes = interpret(result, state["request"])
+        state["trace"].notes += notes
+        return {"understanding": result, "needs": needs, "basis": basis, "language": known or result.language}
 
     def refuse(state: RecommendState) -> RecommendState:
-        return {"status": "refused", "message": texts.MESSAGES[state["understanding"].decision][state["language"]]}
+        decision = state["understanding"].decision
+        return {"status": "refused", "outcome": decision, "message": texts.MESSAGES[decision][state["language"]]}
 
     def clarify(state: RecommendState) -> RecommendState:
         question, spoken = (state["understanding"].question or "").strip(), state["language"]
         usable = 10 <= len(question) <= 300 and detect_language(question) in (spoken, None)
-        return {"status": "clarifying", "message": question if usable else texts.MESSAGES["clarify"][spoken]}
+        message = question if usable else texts.MESSAGES["clarify"][spoken]
+        return {"status": "clarifying", "outcome": "clarify", "message": message}
 
     def no_match(state: RecommendState) -> RecommendState:
-        areas = texts.tag_list(list(NeedTag), state["language"])
-        return {"status": "no_match", "message": texts.MESSAGES["no_match"][state["language"]].format(areas=areas)}
+        spoken = state["language"]
+        if state.get("matches"):
+            outcome, areas = "unmet", ""
+        else:
+            covered = state["understanding"].not_covered if "understanding" in state else True
+            outcome = "not_covered" if covered else "still_vague"
+            areas = texts.tag_list(list(NeedTag), spoken)
+        message = texts.MESSAGES[outcome][spoken].format(areas=areas)
+        return {"status": "no_match", "outcome": outcome, "message": message, "shown": []}
 
     def rank_products(state: RecommendState) -> RecommendState:
-        matches = rank(products, state["understanding"])
-        notes = []
-        if matches and not matches[0].exact:
-            notes.append(texts.MESSAGES["no_exact"][state["language"]])
-        if 0 < len(matches) < 3:
-            notes.append(texts.MESSAGES["fewer"][state["language"]])
-        return {"matches": matches, "status": "recommended", "message": " ".join(notes) or None}
+        needs = state["needs"]
+        matches = rank(products, needs)
+        shown = recommended(matches)
+        # A condition that nothing in the catalogue can meet makes every "closest match" misleading.
+        if impossible(products, needs):
+            shown = []
+        exact = any(m.exact for m in shown)
+        message = None if exact else texts.MESSAGES["closest"][state["language"]]
+        outcome = "matched" if exact else "closest"
+        return {"matches": matches, "shown": shown, "status": "recommended", "outcome": outcome, "message": message}
 
     def explain(state: RecommendState) -> RecommendState:
-        needs, spoken, matches = state["understanding"], state["language"], state["matches"]
-        content = {
-            "request": state["request"],
-            "products": [
-                {
-                    "product_id": m.product.id,
-                    "match": "exact" if m.exact else "partial",
-                    "facts": texts.facts(m.product, spoken),
-                    "shortfalls_listed_by_the_portal": [texts.shortfall(r, m, needs, spoken) for r in m.unmet],
-                }
-                for m in matches
-            ],
-        }
-        instructions = texts.EXPLAIN.format(language={"ms": "Bahasa Melayu", "en": "English"}[spoken])
-        try:
-            reply = call_model(llm, state["trace"], instructions, content, Reasons)
-            written = {r.product_id: r.text.strip() for r in reply.reasons}
-        except AiError as exc:  # the ranking is still valid, so show it with plain wording
-            state["trace"].problems.append(f"Reasons not written: {exc}")
-            written = {}
+        needs, spoken, shown = state["needs"], state["language"], state["shown"]
+        written: dict[str, str] = {}
+        if state.get("use_model", True):
+            content = {
+                "request": state["request"],
+                "products": [
+                    {
+                        "product_id": m.product.id,
+                        "match": m.match,
+                        "facts": texts.facts(m.product, spoken),
+                        "gaps_listed_by_the_portal": _gaps(m, needs, spoken),
+                    }
+                    for m in shown
+                ],
+            }
+            instructions = texts.EXPLAIN.format(language={"ms": "Bahasa Melayu", "en": "English"}[spoken])
+            try:
+                reply = call_model(llm, state["trace"], instructions, content, Reasons)
+                written = {r.product_id: r.text.strip() for r in reply.reasons}
+            except AiError as exc:  # the ranking is still valid, so show it with plain wording
+                state["trace"].problems.append(f"Reasons not written: {exc}")
         reasons = {}
-        for m in matches:
+        for m in shown:
             text = written.get(m.product.id, "")
             if problem := check_reason(text, m, needs, spoken, state["request"]):
-                state["trace"].problems.append(f"{m.product.id}: {problem}")
+                if state.get("use_model", True):
+                    state["trace"].problems.append(f"{m.product.id}: {problem}")
                 text = texts.fallback_reason(m, needs, spoken)
             reasons[m.product.id] = text
         return {"reasons": reasons}
@@ -126,7 +187,7 @@ def build_graph(llm: Llm, products: list[Product]):
         found = state["understanding"]
         if found.decision != "in_scope":
             return "refuse"
-        if found.tags:
+        if state["needs"].tags:
             return "rank_products"
         return "no_match" if found.not_covered or state["already_asked"] else "clarify"
 
@@ -134,24 +195,37 @@ def build_graph(llm: Llm, products: list[Product]):
     for node in (language, understand, refuse, clarify, no_match, rank_products, explain):
         graph.add_node(node.__name__, timed(node))
     graph.add_edge(START, "language")
-    graph.add_edge("language", "understand")
+    graph.add_conditional_edges(
+        "language", lambda s: "rank_products" if s.get("needs") else "understand", ["understand", "rank_products"]
+    )
     graph.add_conditional_edges("understand", after_understand, ["refuse", "clarify", "no_match", "rank_products"])
     graph.add_conditional_edges(
-        "rank_products", lambda s: "explain" if s["matches"] else "no_match", ["explain", "no_match"]
+        "rank_products", lambda s: "explain" if s["shown"] else "no_match", ["explain", "no_match"]
     )
     for last in ("refuse", "clarify", "no_match", "explain"):
         graph.add_edge(last, END)
     return graph.compile()
 
 
+def _gaps(match: Match, needs: Needs, language: Language) -> list[str]:
+    return [texts.gap(c, match.product, needs, language) for c in match.criteria if c.result != Result.MET]
+
+
+# "Meets all your requirements", in either language. Only the code may say what was met.
+_CLAIMS_ALL = re.compile(
+    r"\b(?:meets?|satisf\w+|fulfil\w*)\b[^.]{0,20}\b(?:all|every)\b|\bmemenuhi (?:semua|setiap)\b", re.IGNORECASE
+)
+
+
 def check_reason(text: str, match: Match, needs: Needs, language: Language, request: str) -> str | None:
-    """Return why a reason must not be shown, or None. Unmet requirements are listed by code either way."""
+    """Return why a reason must not be shown, or None. Gaps are listed by code either way."""
     if not 10 <= len(text) <= 600:
         return "missing or wrong length"
     if detect_language(text) not in (language, None):
         return "wrong language"
-    lacks = " ".join(texts.shortfall(r, match, needs, language) for r in match.unmet)
-    allowed = figures(" ".join(texts.facts(match.product, language).values()) + " " + lacks + " " + request)
-    if invented := figures(text) - allowed:
+    if _CLAIMS_ALL.search(text):
+        return "claims that everything is met"
+    allowed = " ".join([*texts.facts(match.product, language).values(), *_gaps(match, needs, language), request])
+    if invented := figures(text) - figures(allowed):
         return f"figures not in the catalogue: {', '.join(sorted(invented))}"
     return None

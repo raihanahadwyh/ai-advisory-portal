@@ -30,12 +30,25 @@ class Settings(BaseSettings):
     admin_password: SecretStr
     public_email: str
     public_password: SecretStr
+    # Optional third account, to show what an officer without administration rights can do.
+    officer_email: str | None = None
+    officer_password: SecretStr | None = None
 
     catalogue_file: Path = REPO_ROOT / "data" / "catalogue.csv"
     product_tags_file: Path = REPO_ROOT / "data" / "product_tags.json"
+    official_documents_file: Path = REPO_ROOT / "data" / "official_documents.json"
     storage_dir: Path = REPO_ROOT / "storage" / "documents"
     max_upload_mb: int = 300
     max_pages: int = 1000
+
+    # Malware scanner. Without an answer from it, documents stay in quarantine.
+    clamav_host: str | None = None
+    clamav_port: int = 3310
+    clamav_timeout_seconds: int = 900
+    quarantine_retry_seconds: int = 60  # try again when the scanner returns; 0 switches it off
+    # Limits for the separate process that opens untrusted PDFs
+    parser_memory_mb: int = 3000
+    parser_timeout_seconds: int = 3600
 
     # A page with fewer letters and digits than this is sent to OCR.
     ocr_min_characters: int = 100
@@ -57,10 +70,25 @@ class Settings(BaseSettings):
     chunk_characters: int = 2400  # about one page; the official documents give 583 passages
     min_similarity: float = 0.3  # a coarse floor; the model still judges whether evidence answers the question
     ai_requests_per_minute: int = 10  # for each user
+    verify_answers: bool = True  # a second model call checks each statement against its passage
 
-    @field_validator("gemini_api_key", mode="before")
+    # Visitors who are not signed in may use Find a Solution only.
+    visitor_requests_per_minute: int = 5  # for each browser
+    visitor_requests_per_minute_address: int = 20  # for each network address
+    visitor_requests_per_day: int = 200  # all visitors together, so officers keep a share of the AI quota
+
+    log_retention_days: int = 90  # a proposed value; the agency must approve it
+
+    # Shown to users only when set. The portal never invents contact details.
+    contact_email: str | None = None
+    contact_phone: str | None = None
+
+    @field_validator(
+        "gemini_api_key", "officer_email", "officer_password", "clamav_host", "contact_email", "contact_phone",
+        mode="before",
+    )  # fmt: skip
     @classmethod
-    def placeholder_key_means_none(cls, value: object) -> object:
+    def placeholder_means_none(cls, value: object) -> object:
         return None if value in ("", PLACEHOLDER) else value
 
     @model_validator(mode="after")
@@ -70,8 +98,9 @@ class Settings(BaseSettings):
                 raise ValueError(f"Set {name.upper()} in .env (it is empty or still '{PLACEHOLDER}')")
         if len(self.jwt_secret.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET must have at least 32 characters")
-        for name in ("admin_password", "public_password"):
-            if len(getattr(self, name).get_secret_value()) < 10:
+        for name in ("admin_password", "public_password", "officer_password"):
+            password = getattr(self, name)
+            if password is not None and len(password.get_secret_value()) < 10:
                 raise ValueError(f"{name.upper()} must have at least 10 characters")
         return self
 

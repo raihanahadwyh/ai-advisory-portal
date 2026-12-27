@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.ai.gemini import AiError, Embedder, Llm, get_embedder, get_llm
-from app.api.deps import CurrentUser, Db
+from app.api.deps import Db, SignedInCaller
 from app.core.errors import AppError
 from app.schemas.api import AnswerOut, QuestionIn
 from app.services.questions import ask
@@ -20,7 +20,7 @@ def ai_services() -> tuple[Llm, Embedder]:
 
 @router.post("")
 def ask_question(
-    body: QuestionIn, user: CurrentUser, db: Db, ai: Annotated[tuple[Llm, Embedder], Depends(ai_services)]
+    body: QuestionIn, caller: SignedInCaller, db: Db, ai: Annotated[tuple[Llm, Embedder], Depends(ai_services)]
 ) -> AnswerOut:
-    """Open to both roles."""
-    return ask(db, *ai, user, body.question)
+    """For signed-in accounts. The role decides which documents are searched."""
+    return ask(db, *ai, caller, body.question, body.document_ids)

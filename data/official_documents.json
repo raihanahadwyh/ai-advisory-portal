@@ -1,0 +1,9 @@
+{
+  "note": "Details of the four official PDFs, taken from their publisher pages. The year of the AIGE and MyDIGITAL files is the date recorded in the PDF. They are matched by the file's SHA-256, never by its name. All four are published openly by their issuers, so they are classified terbuka.",
+  "documents": {
+    "d5cca3a1d9e9b15ff55fab2da6316f81d40050a87c07b33671a33e4a69f76a1b": {"issuer": "Jabatan Digital Negara (JDN)", "version": "2025", "classification": "terbuka"},
+    "72df1a49c50749af2c4489e1e2a0b5e63774a93796d212cbac651ece3552a192": {"issuer": "Ministry of Science, Technology and Innovation (MOSTI)", "version": "2024", "classification": "terbuka"},
+    "e0f371bd6b8436ec81ebc0acb029ca3a405fff428526a1c2eb21d4f53b5fb0bb": {"issuer": "Economic Planning Unit, Prime Minister's Department", "version": "2021", "classification": "terbuka"},
+    "290297207802652489d62ec7871f44040307f9adaadfdb4a4c528193e13d4432": {"issuer": "Unit Perancang Ekonomi, Jabatan Perdana Menteri", "version": "2021", "classification": "terbuka"}
+  }
+}

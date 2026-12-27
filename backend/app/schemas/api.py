@@ -3,7 +3,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.database.models import DocumentStatus, ExtractionMethod, Role
+from app.ai.recommender.catalogue import NeedTag
+from app.ai.recommender.ranking import MatchClass, Needs, Requirement, Result
+from app.database.models import Classification, DocumentStatus, ExtractionMethod, Role
 
 
 class LoginRequest(BaseModel):
@@ -25,12 +27,68 @@ class DocumentOut(BaseModel):
     size_bytes: int
     page_count: int
     status: DocumentStatus
+    stage: str | None
+    error_code: str | None
     error: str | None
     warning: str | None
+    classification: Classification
+    issuer: str | None
+    version: str | None
+    superseded_at: datetime | None
     created_at: datetime
+    approved_at: datetime | None
+    uploaded_by: str = ""  # role and number; never an email address
     pages_by_method: dict[ExtractionMethod, int] = {}
+    unread_pages: list[int] = []
+    excluded_pages: list[int] = []
     chunks_indexed: int = 0
     chunks_total: int = 0
+
+
+class DocumentChanges(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    issuer: str | None = Field(default=None, max_length=200)
+    version: str | None = Field(default=None, max_length=50)
+    classification: Classification | None = None
+    superseded: bool | None = None
+
+
+class RestartIn(BaseModel):
+    scope: Literal["continue", "inspect", "read", "unread"] = "continue"
+
+
+class ReviewIn(BaseModel):
+    decision: Literal["approve", "exclude_pages", "reject"]
+
+
+class BlankPagesIn(BaseModel):
+    pages: list[int] = Field(min_length=1, max_length=1000)
+
+
+class FindingOut(BaseModel):
+    page: int | None
+    place: str
+    kind: str
+    ocr: bool
+    excerpt: str
+
+
+class AuditOut(BaseModel):
+    created_at: datetime
+    actor: str  # role and number, or "system"
+    event: str
+    outcome: str
+    details: dict
+
+
+class DocumentRef(BaseModel):
+    """What a reader may know about a document they are allowed to search."""
+
+    id: int
+    name: str
+    issuer: str | None
+    version: str | None
+    restricted: bool
 
 
 class PageOut(BaseModel):
@@ -48,14 +106,23 @@ class HealthOut(BaseModel):
 
 class QuestionIn(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
+    document_ids: list[int] | None = Field(default=None, max_length=50)
+
+
+class PassageOut(BaseModel):
+    text: str
+    highlights: list[tuple[int, int]]  # the words that support the statements
 
 
 class CitationOut(BaseModel):
     number: int
+    document_id: int
     document: str
+    issuer: str | None
+    version: str | None
     pdf_page: int
     printed_page: int | None
-    excerpt: str
+    passages: list[PassageOut]
 
 
 class StatementOut(BaseModel):
@@ -64,11 +131,22 @@ class StatementOut(BaseModel):
 
 
 class AnswerOut(BaseModel):
+    reference: str = ""
     status: Literal["answered", "not_found", "refused"]
     language: Literal["ms", "en"]
     message: str | None  # set when there is no answer
+    intro: str | None
     statements: list[StatementOut]
     citations: list[CitationOut]
+    not_covered: list[str]  # parts of the question without evidence
+    searched: list[DocumentRef]
+    separate: list[DocumentRef]  # other documents with their own, different answer
+    verified: bool  # a second check compared every statement with its passages
+
+
+class FeedbackIn(BaseModel):
+    reference: str = Field(min_length=32, max_length=32)
+    helpful: bool
 
 
 class LogOut(BaseModel):
@@ -86,6 +164,12 @@ class LogOut(BaseModel):
     status: str
     model: str | None
     latency_ms: int
+    helpful: bool | None
+    review: str | None
+
+
+class LogReviewIn(BaseModel):
+    review: Literal["open", "resolved"] | None
 
 
 class LogPage(BaseModel):
@@ -95,20 +179,31 @@ class LogPage(BaseModel):
 
 class RecommendationIn(BaseModel):
     need: str = Field(min_length=2, max_length=1000)
-    clarification_of: int | None = None  # set when answering a clarifying question
+    clarification_of: str | None = Field(default=None, max_length=32)  # set when answering a clarifying question
+    category: str | None = Field(default=None, max_length=20)  # set when the answer is a suggested reply
+
+
+class RequirementsIn(BaseModel):
+    needs: Needs
+
+
+class CriterionOut(BaseModel):
+    label: str
+    result: Result
+    detail: str  # the catalogue fact behind the result
+    preferred: bool
 
 
 class ProductOut(BaseModel):
     id: str
     name: str
     category: str
+    match: MatchClass
+    headline: str  # what was checked, and the main gap. Written by code
     reason: str
-    met: list[str]  # the stated requirements it meets, written by code
+    criteria: list[CriterionOut]
     price: str
     lead_time_weeks: int
-    unmet: list[str]  # always written by code, never by the model
-    unmet_preferences: list[str]
-    # Catalogue facts, for the card and the details view
     use_case: str
     setting: str
     payload_kg: float
@@ -117,11 +212,65 @@ class ProductOut(BaseModel):
     languages: list[str]
 
 
+class ConsideredOut(BaseModel):
+    """Related, but not recommended."""
+
+    id: str
+    name: str
+    category: str
+    reason: str
+
+
+class RequirementOut(BaseModel):
+    key: Requirement
+    tags: list[NeedTag]
+    label: str
+    state: Literal["stated", "preferred", "assumed"]
+    basis: str | None  # the user's words behind an assumption
+
+
+class ExplanationOut(BaseModel):
+    kind: Literal["out_of_range", "no_evidence", "combination"]
+    text: str
+
+
+class QuickReplyOut(BaseModel):
+    key: str
+    label: str
+
+
 class RecommendationOut(BaseModel):
+    reference: str = ""
     status: Literal["recommended", "clarifying", "no_match", "refused"]
+    outcome: str
     language: Literal["ms", "en"]
     message: str | None
-    clarification_id: int | None = None
-    understood: list[str]
-    exact: list[ProductOut]
-    partial: list[ProductOut]
+    request: str | None  # as stored, with identifiers masked
+    requirements: list[RequirementOut]
+    needs: Needs | None  # the same requirements, ready to be edited and sent back
+    products: list[ProductOut]
+    considered: list[ConsideredOut]
+    explanation: list[ExplanationOut]
+    relaxed: Needs | None
+    not_checked: list[str]
+    quick_replies: list[QuickReplyOut]
+
+
+class PurposeOut(BaseModel):
+    key: NeedTag
+    ms: str
+    en: str
+
+
+class ServiceOut(BaseModel):
+    """Public facts about the service. Contact details are empty until the agency provides them."""
+
+    contact_email: str | None
+    contact_phone: str | None
+    log_retention_days: int
+    max_upload_mb: int
+    max_pages: int
+    products: int
+    categories: dict[str, int]
+    catalogue_loaded_on: str
+    purposes: list[PurposeOut]

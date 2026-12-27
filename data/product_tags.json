@@ -1,4 +1,5 @@
 {
+  "catalogue_loaded_on": "2026-12-26",
   "note": "Links each product to what it is for. Based only on the 'Use case' text in catalogue.csv. 'primary' means designed for it; 'related' means a nearby purpose, shown only as a partial match. Relations go both ways: if A is related to B's purpose, B is related to A's.",
   "products": {
     "P01": {"primary": ["medicine_delivery"], "related": ["heavy_transport", "food_delivery"]},

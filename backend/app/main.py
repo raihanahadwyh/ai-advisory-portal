@@ -1,18 +1,20 @@
 import logging
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Response
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from app.api import auth, documents, logs, questions, recommendations
+from app.api import auth, documents, logs, questions, recommendations, service
 from app.api.deps import Db
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.logging import RequestLogMiddleware, configure_logging
 from app.database.session import new_session
 from app.schemas.api import HealthOut
-from app.services.documents import fail_interrupted, mark_outdated
+from app.services.documents import fail_interrupted, mark_outdated, retry_quarantined
+from app.services.query_log import delete_expired
 from app.services.recommendations import sync_catalogue
 from app.services.users import seed_accounts
 
@@ -25,8 +27,20 @@ async def lifespan(app: FastAPI):
         fail_interrupted(db)
         sync_catalogue(db)
         mark_outdated(db)
+        delete_expired(db)
+    stop = threading.Event()
+    if every := get_settings().quarantine_retry_seconds:
+        threading.Thread(target=retry_quarantined, args=(stop, every), daemon=True).start()
+        threading.Thread(target=_delete_expired_daily, args=(stop,), daemon=True).start()
     logging.getLogger("app").info("started", extra={"environment": get_settings().app_env})
     yield
+    stop.set()
+
+
+def _delete_expired_daily(stop: threading.Event) -> None:
+    while not stop.wait(24 * 60 * 60):
+        with new_session() as db:
+            delete_expired(db)
 
 
 def create_app() -> FastAPI:
@@ -45,6 +59,7 @@ def create_app() -> FastAPI:
     app.include_router(questions.router)
     app.include_router(recommendations.router)
     app.include_router(logs.router)
+    app.include_router(service.router)
 
     @app.get("/api/health")
     def health(response: Response, db: Db) -> HealthOut:

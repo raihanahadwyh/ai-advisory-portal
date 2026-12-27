@@ -1,47 +1,94 @@
-"""Document management. Every route here requires an administrator."""
+"""Document management.
+
+Officers upload documents and see their state. Only administrators decide: review, access, removal.
+Every route here needs a role. The list of documents to search, and the files, are open to every
+signed-in account but follow the document's classification.
+"""
 
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 
-from app.api.deps import AdminUser, Db, require_admin
-from app.database.models import Document, DocumentPage, ExtractionMethod
-from app.schemas.api import DocumentOut, PageOut
+from app.api.deps import AdminUser, CurrentUser, Db, OfficerUser, SignedInCaller, require_admin
+from app.core.errors import AppError
+from app.database.models import AuditEvent, Classification, Document, DocumentPage, ExtractionMethod, User
+from app.schemas.api import (
+    AuditOut,
+    BlankPagesIn,
+    DocumentChanges,
+    DocumentOut,
+    DocumentRef,
+    FindingOut,
+    PageOut,
+    RestartIn,
+    ReviewIn,
+)
 from app.services import documents as service
+from app.services.inspection import readable_path
+from app.services.query_log import account_label
+from app.services.questions import reference
 
-router = APIRouter(prefix="/api/documents", tags=["documents"], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix="/api/documents", tags=["documents"])
+ADMIN = [Depends(require_admin)]
 
 
-def _out(
-    document: Document, pages_by_method: dict[str, int] | None = None, progress: tuple[int, int] = (0, 0)
-) -> DocumentOut:
-    out = DocumentOut.model_validate(document)
-    out.pages_by_method = {ExtractionMethod(method): n for method, n in (pages_by_method or {}).items()}
-    out.chunks_indexed, out.chunks_total = progress
-    return out
+def _out(db: Db, documents: list[Document]) -> list[DocumentOut]:
+    progress, pages = service.chunk_progress(db), service.page_summary(db)
+    people = {u.id: account_label(u) for u in db.scalars(select(User))}
+    result = []
+    for document in documents:
+        stored = {name: getattr(document, name) for name in DocumentOut.model_fields if hasattr(document, name)}
+        out = DocumentOut.model_validate({**stored, "uploaded_by": people[document.uploaded_by]})
+        summary = pages.get(document.id, {"methods": {}, "unread": [], "excluded": []})
+        out.pages_by_method = {ExtractionMethod(m): n for m, n in summary["methods"].items()}
+        out.unread_pages, out.excluded_pages = summary["unread"], summary["excluded"]
+        out.chunks_indexed, out.chunks_total = progress.get(document.id, (0, 0))
+        result.append(out)
+    return result
 
 
 @router.post("", status_code=202)
 def upload(
     db: Db,
-    user: AdminUser,
+    user: OfficerUser,
     background: BackgroundTasks,
     file: Annotated[UploadFile, File()],
     name: Annotated[str | None, Form(max_length=200)] = None,
+    classification: Annotated[Classification, Form()] = Classification.TERHAD,
+    issuer: Annotated[str | None, Form(max_length=200)] = None,
+    version: Annotated[str | None, Form(max_length=50)] = None,
 ) -> DocumentOut:
-    document = service.store_upload(db, file.file, file.filename or "", name, user)
+    document = service.store_upload(db, file.file, file.filename or "", name, user, classification, issuer, version)
     background.add_task(service.process_document, document.id)
-    return _out(document)
+    return _out(db, [document])[0]
 
 
 @router.get("")
-def list_all(db: Db) -> list[DocumentOut]:
-    progress = service.chunk_progress(db)
-    return [_out(d, counts, progress.get(d.id, (0, 0))) for d, counts in service.list_documents(db)]
+def list_all(db: Db, user: OfficerUser) -> list[DocumentOut]:
+    return _out(db, list(db.scalars(select(Document).order_by(Document.created_at.desc(), Document.id.desc()))))
 
 
-@router.get("/{document_id}/pages")
+@router.get("/searchable")
+def searchable(db: Db, caller: SignedInCaller) -> list[DocumentRef]:
+    """Only what this account may search."""
+    return [reference(d) for d in service.readable_documents(db, caller.classifications)]
+
+
+@router.get("/{document_id}/file")
+def open_file(document_id: int, db: Db, user: CurrentUser, caller: SignedInCaller) -> FileResponse:
+    """The inspected PDF, for checking a citation. A forbidden document looks like a missing one."""
+    document = next((d for d in service.readable_documents(db, caller.classifications) if d.id == document_id), None)
+    if document is None or not (path := readable_path(document)).is_file():
+        raise AppError(404, "not_found", "The document does not exist.")
+    return FileResponse(
+        path, media_type="application/pdf", filename=f"document-{document.id}.pdf", content_disposition_type="inline",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+    )  # fmt: skip
+
+
+@router.get("/{document_id}/pages", dependencies=ADMIN)
 def pages(document_id: int, db: Db) -> list[PageOut]:
     service.get_document(db, document_id)
     rows = db.scalars(
@@ -50,13 +97,55 @@ def pages(document_id: int, db: Db) -> list[PageOut]:
     return [PageOut.model_validate(row, from_attributes=True) for row in rows]
 
 
+@router.get("/{document_id}/findings", dependencies=ADMIN)
+def findings(document_id: int, db: Db) -> list[FindingOut]:
+    """Suspicious text waiting for a review. The interface shows it as plain text."""
+    return [FindingOut.model_validate(f) for f in service.get_document(db, document_id).findings]
+
+
+@router.get("/{document_id}/history", dependencies=ADMIN)
+def history(document_id: int, db: Db) -> list[AuditOut]:
+    rows = db.execute(
+        select(AuditEvent, User).outerjoin(User, AuditEvent.actor_id == User.id)
+        .where(AuditEvent.document_id == document_id).order_by(AuditEvent.id)
+    )  # fmt: skip
+    return [
+        AuditOut(created_at=e.created_at, actor=account_label(u) if u else "system", event=e.event, outcome=e.outcome,
+                 details=e.details)
+        for e, u in rows
+    ]  # fmt: skip
+
+
 @router.post("/{document_id}/process", status_code=202)
-def process_again(document_id: int, db: Db, background: BackgroundTasks) -> DocumentOut:
-    document = service.reset_for_processing(db, document_id)
+def process_again(
+    document_id: int, db: Db, user: OfficerUser, background: BackgroundTasks, body: RestartIn | None = None
+) -> DocumentOut:
+    document = service.restart(db, document_id, user, (body or RestartIn()).scope)
     background.add_task(service.process_document, document_id)
-    return _out(document)
+    return _out(db, [document])[0]
+
+
+@router.post("/{document_id}/review", status_code=202)
+def review(document_id: int, body: ReviewIn, db: Db, user: AdminUser, background: BackgroundTasks) -> DocumentOut:
+    document = service.review(db, document_id, user, body.decision)
+    background.add_task(service.process_document, document_id)
+    return _out(db, [document])[0]
+
+
+@router.post("/{document_id}/blank-pages")
+def mark_blank(document_id: int, body: BlankPagesIn, db: Db, user: OfficerUser) -> DocumentOut:
+    service.mark_blank(db, document_id, user, body.pages)
+    return _out(db, [service.get_document(db, document_id)])[0]
+
+
+@router.patch("/{document_id}")
+def change(document_id: int, body: DocumentChanges, db: Db, user: AdminUser) -> DocumentOut:
+    changes = {
+        k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None or k in ("issuer", "version")
+    }
+    return _out(db, [service.update_details(db, document_id, user, changes)])[0]
 
 
 @router.delete("/{document_id}", status_code=204)
-def remove(document_id: int, db: Db) -> None:
-    service.delete_document(db, document_id)
+def remove(document_id: int, db: Db, user: AdminUser) -> None:
+    service.delete_document(db, document_id, user)

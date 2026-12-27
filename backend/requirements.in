@@ -13,3 +13,4 @@ pypdfium2
 pillow
 google-genai
 langgraph
+pikepdf

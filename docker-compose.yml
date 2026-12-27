@@ -24,6 +24,8 @@ services:
       POSTGRES_HOST: db
       POSTGRES_PORT: "5432"
       STORAGE_DIR: /srv/storage/documents
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
     volumes:
       - documents:/srv/storage/documents
       - ./data:/srv/data:ro  # catalogue, and the PDFs for the index command
@@ -35,6 +37,16 @@ services:
       interval: 10s
       retries: 12
       start_period: 20s
+
+  # Malware scanner. The portal does not wait for it: until it answers, uploads stay in quarantine.
+  # It needs about 3 GB of memory and downloads its signatures by itself.
+  clamav:
+    image: clamav/clamav:1.4
+    volumes:
+      - clamav-db:/var/lib/clamav
+      - ./docker/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
+    environment:
+      CLAMAV_NO_MILTERD: "true"
 
   frontend:
     build: ./frontend
@@ -49,3 +61,4 @@ services:
 volumes:
   db-data:
   documents:
+  clamav-db:

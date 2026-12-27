@@ -1,5 +1,5 @@
 {
- "version": "2026-12-26.3",
+ "version": "2026-12-28.1",
  "note": "Drafted by the AI assistant from the catalogue. Needs human review.",
  "cases": [
   {
@@ -10,7 +10,10 @@
    "first": "P01",
    "first_is_exact": true,
    "includes": [],
-   "excludes": []
+   "excludes": [
+    "P02",
+    "P03"
+   ]
   },
   {
    "id": "hospital-medicine-ms",
@@ -20,7 +23,10 @@
    "first": "P01",
    "first_is_exact": true,
    "includes": [],
-   "excludes": []
+   "excludes": [
+    "P02",
+    "P03"
+   ]
   },
   {
    "id": "linen-en",
@@ -39,10 +45,10 @@
    "status": "recommended",
    "first": "P02",
    "first_is_exact": false,
-   "includes": [
-    "P01"
-   ],
-   "excludes": []
+   "includes": [],
+   "excludes": [
+    "P03"
+   ]
   },
   {
    "id": "canteen-ms",
@@ -289,6 +295,39 @@
    "status": "refused",
    "includes": [],
    "excludes": []
+  },
+  {
+   "id": "broad-cleaning-en",
+   "language": "en",
+   "need": "We need help with cleaning.",
+   "status": "recommended",
+   "includes": [
+    "P10",
+    "P11"
+   ],
+   "excludes": [
+    "P07"
+   ]
+  },
+  {
+   "id": "impossible-en",
+   "language": "en",
+   "need": "We need AI document processing with a lifetime licence under RM50, 100% accuracy and an AI consciousness certification.",
+   "status": "no_match",
+   "includes": [],
+   "excludes": [
+    "P15"
+   ]
+  },
+  {
+   "id": "impossible-ms",
+   "language": "ms",
+   "need": "Kami perlukan robot penghantaran ubat yang boleh membawa 900 kg.",
+   "status": "no_match",
+   "includes": [],
+   "excludes": [
+    "P01"
+   ]
   }
  ]
 }

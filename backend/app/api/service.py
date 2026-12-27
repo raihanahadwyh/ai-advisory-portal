@@ -1,0 +1,38 @@
+"""Public facts about the service, and feedback on results."""
+
+import json
+from collections import Counter
+
+from fastapi import APIRouter
+
+from app.ai.recommender.texts import TAG_NAMES
+from app.api.deps import AnyCaller, Db
+from app.core.config import get_settings
+from app.schemas.api import FeedbackIn, PurposeOut, ServiceOut
+from app.services.query_log import give_feedback
+from app.services.recommendations import all_products
+
+router = APIRouter(prefix="/api", tags=["service"])
+
+
+@router.get("/service")
+def about(db: Db) -> ServiceOut:
+    settings = get_settings()
+    products = all_products(db)
+    notes = json.loads(settings.product_tags_file.read_text(encoding="utf-8"))
+    return ServiceOut(
+        contact_email=settings.contact_email,
+        contact_phone=settings.contact_phone,
+        log_retention_days=settings.log_retention_days,
+        max_upload_mb=settings.max_upload_mb,
+        max_pages=settings.max_pages,
+        products=len(products),
+        categories=dict(Counter(p.category for p in products)),
+        catalogue_loaded_on=notes["catalogue_loaded_on"],
+        purposes=[PurposeOut(key=tag, **names) for tag, names in TAG_NAMES.items()],
+    )
+
+
+@router.post("/feedback", status_code=204)
+def feedback(body: FeedbackIn, db: Db, caller: AnyCaller) -> None:
+    give_feedback(db, caller, body.reference, body.helpful)

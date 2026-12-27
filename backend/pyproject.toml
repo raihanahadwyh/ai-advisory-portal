@@ -12,7 +12,9 @@ select = ["E", "F", "I", "B", "UP", "S"]
 ignore = ["B008"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S"]
+"tests/*" = ["S", "E501"]
 "app/ai/recommender/texts.py" = ["E501"]  # sentences read better unbroken
 "app/ai/rag/prompts.py" = ["E501"]
+"app/ai/ingestion/injection.py" = ["E501", "S105"]  # patterns, not a password
+"app/ai/ingestion/sandbox.py" = ["S603"]  # fixed command, no shell
 "app/ai/rag/ocr.py" = ["S603"]  # fixed command, no shell, no user input in arguments

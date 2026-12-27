@@ -1,6 +1,7 @@
 """One error shape for the whole API: {"error": {"code", "message", "request_id"}}."""
 
 import logging
+import traceback
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -48,5 +49,7 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     def unexpected_error(request: Request, exc: Exception):
-        log.exception("unhandled error")
+        # Where it happened and the kind of error, but not its message, which could repeat a user's words.
+        trace = [f"{f.filename}:{f.lineno} {f.name}" for f in traceback.extract_tb(exc.__traceback__)[-8:]]
+        log.error("unhandled error", extra={"error_type": type(exc).__name__, "trace": trace})
         return _response(request, 500, "internal_error", "Something went wrong. Quote the request ID.")

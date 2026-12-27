@@ -12,6 +12,7 @@ def get_engine() -> Engine:
     return create_engine(
         get_settings().database_url,
         pool_pre_ping=True,
+        hide_parameters=True,  # otherwise a database error writes the question into the server log
         connect_args={"connect_timeout": 5, "options": "-c statement_timeout=30000"},
     )
 

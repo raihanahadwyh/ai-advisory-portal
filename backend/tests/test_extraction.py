@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from app.ai.ingestion import sandbox
 from app.ai.rag.extraction import ExtractedPage, assign_printed_pages, clean_text, extract_pages, has_usable_text
 from app.ai.rag.ocr import OcrError, OcrResult, TesseractEngine, parse_tsv
 from app.core.config import REPO_ROOT
@@ -55,15 +56,12 @@ def test_real_tesseract_reads_a_scanned_page(tmp_path):
 
 
 def test_parallel_extraction_is_safe(tmp_path):
-    content = make_pdf(*[[f"{BODY} page {n}"] for n in range(15)])
-    (tmp_path / "file.pdf").write_bytes(content)
-
-    def job(_):
-        return [p.text for p in extract_pages(tmp_path / "file.pdf", FakeOcr(), **OPTIONS)]
-
-    with ThreadPoolExecutor(8) as pool:
-        results = list(pool.map(job, range(24)))
-    assert all(r == results[0] for r in results)
+    """PDFium cannot run in two threads, so each file gets its own process."""
+    path = tmp_path / "file.pdf"
+    path.write_bytes(make_pdf(*[[f"{BODY} page {n}"] for n in range(15)]))
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lambda _: [p.text for p in sandbox.extract(path)], range(4)))
+    assert all(r == results[0] and len(r) == 15 for r in results)
 
 
 def test_cleaning():

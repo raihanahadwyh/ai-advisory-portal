@@ -4,7 +4,8 @@ import re
 import zlib
 
 from app.ai.gemini import Usage
-from app.ai.rag.graph import Draft, GuardDecision
+from app.ai.ingestion.scanner import ScanIncomplete, ScanResult
+from app.ai.rag.graph import Draft, GuardDecision, Verdict
 
 
 class FakeEmbedder:
@@ -34,6 +35,8 @@ class FakeEmbedder:
 class FakeLlm:
     """Returns scripted drafts in turn. An exception in the script is raised."""
 
+    unsupported = ()  # what the second check objects to; an exception makes that check fail
+
     name = "fake-llm"
 
     def __init__(self, *drafts, decision="allowed", language="en"):
@@ -41,11 +44,35 @@ class FakeLlm:
 
     def generate(self, instructions, content, schema):
         self.prompts.append((instructions, content))
-        reply = self.guard if schema is GuardDecision else self.drafts.pop(0)
+        if schema is GuardDecision:
+            reply = self.guard
+        elif schema is Verdict:
+            reply = (
+                self.unsupported if isinstance(self.unsupported, Exception) else Verdict(unsupported=self.unsupported)
+            )
+        else:
+            reply = self.drafts.pop(0)
         if isinstance(reply, Exception):
             raise reply
         return reply, Usage(10, 5)
 
 
-def draft(*statements, answerable=True):
-    return Draft(answerable=answerable, statements=[{"text": t, "evidence": e} for t, e in statements])
+def draft(*statements, answerable=True, **fields):
+    """Each statement is (text, [(passage, quote), ...])."""
+    return Draft(
+        answerable=answerable,
+        statements=[{"text": t, "sources": [{"passage": n, "quote": q} for n, q in c]} for t, c in statements],
+        **fields,
+    )
+
+
+class FakeScanner:
+    signature = problem = None
+
+    def version(self):
+        if self.problem:
+            raise ScanIncomplete(self.problem)
+        return "FakeAV 1.0/1/today"
+
+    def scan(self, path):
+        return ScanResult(self.signature, self.version())
