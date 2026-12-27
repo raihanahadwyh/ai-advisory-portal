@@ -1,4 +1,4 @@
-// The story as one loop of time: field, network, dispersion, robot, and back to the field.
+// The story as one loop of time: the robot gathers, dissolves, becomes a network, and drifts apart again.
 // Each stage is a set of target positions. This file only says which two are being mixed, and how far.
 
 export const TARGETS = ['field', 'network', 'dispersed', 'robot'] as const
@@ -6,14 +6,16 @@ export type Stage = (typeof TARGETS)[number]
 
 /** Seconds to travel to a stage, then to stay there. */
 const STORY: { to: Stage; travel: number; stay: number }[] = [
-  { to: 'network', travel: 6, stay: 7 },
+  { to: 'robot', travel: 5.5, stay: 9 },
   { to: 'dispersed', travel: 4, stay: 0.6 },
-  { to: 'robot', travel: 6, stay: 8 },
-  { to: 'field', travel: 6, stay: 5 },
+  { to: 'network', travel: 5, stay: 6 },
+  { to: 'field', travel: 5, stay: 4 },
 ]
 export const LOOP_SECONDS = STORY.reduce((sum, step) => sum + step.travel + step.stay, 0)
+/** The page opens on a moment of drifting, so the robot is there within about seven seconds. */
+export const FIRST_MOMENT = LOOP_SECONDS - 1.5
 /** A moment in the middle of the robot stage, used for the still picture. */
-export const STILL_MOMENT = 6 + 7 + 4 + 0.6 + 6 + 4
+export const STILL_MOMENT = 5.5 + 4
 
 export interface Moment {
   from: Stage

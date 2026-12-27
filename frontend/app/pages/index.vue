@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ layout: 'public' })
+definePageMeta({ layout: 'public', full: true })
 const { t } = useLanguage()
 const service = useService()
 useHead({ title: () => t('home.title') })
@@ -47,8 +47,8 @@ const promises = ['home.about1', 'home.about2', 'home.about3', 'home.about4'] as
 </template>
 
 <style scoped>
-.home { display: grid; gap: var(--s8); }
-section:not(.hero) { display: grid; gap: var(--s5); justify-items: start; padding-top: var(--s7); border-top: 1px solid var(--line); }
+.home { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); padding-bottom: var(--s8); }
+section:not(.hero) { width: calc(100% - 2 * var(--s5)); max-width: var(--width); margin-inline: auto; display: grid; gap: var(--s5); justify-items: start; padding-top: var(--s7); border-top: 1px solid var(--line); }
 h2 { font-size: clamp(1.5rem, 2.6vw, 1.95rem); letter-spacing: -.02em; }
 .lead { max-width: 44rem; font-size: 1.08rem; color: var(--ink-2); }
 ol { counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--s5) var(--s6); width: 100%; padding: 0; list-style: none; }

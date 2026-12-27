@@ -20,7 +20,7 @@ export default defineNuxtConfig({
       htmlAttrs: { lang: 'ms', 'data-theme': 'light' },
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
       // Applies a stored choice before the first paint, so a dark page never flashes white.
-      script: [{ innerHTML: "for(const[n,a]of[['portal_theme','data-theme'],['portal_lang','lang']]){const v=document.cookie.match('(?:^|; )'+n+'=(\\w+)');if(v)document.documentElement.setAttribute(a,v[1])}", tagPosition: 'head' }],
+      script: [{ innerHTML: "for(const[n,a]of[['portal_theme','data-theme'],['portal_lang','lang']]){const v=document.cookie.match('(?:^|; )'+n+'=([a-z]+)');if(v)document.documentElement.setAttribute(a,v[1])}", tagPosition: 'head' }],
     },
   },
 })

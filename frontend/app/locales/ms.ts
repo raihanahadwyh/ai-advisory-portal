@@ -35,8 +35,11 @@ export const ms: Record<TextKey, string> = {
   'footer.match': 'Cara kami memadankan',
   'footer.links': 'Maklumat perkhidmatan',
 
-  'home.title': 'Cari penyelesaian teknologi yang sesuai',
-  'home.lead': 'Terangkan keperluan anda. Kami cadangkan penyelesaian berserta sebabnya.',
+  'home.title': 'Cari penyelesaian teknologi yang sesuai dengan keperluan anda',
+  'home.h1': 'Cari penyelesaian teknologi yang sesuai dengan',
+  'home.h1.accent': 'keperluan anda.',
+  'home.lead': 'Terangkan keperluan anda. Kami cadangkan tiga penyelesaian berserta sebabnya.',
+  'home.start': 'Mula',
   'home.pause': 'Jeda latar',
   'home.play': 'Mainkan latar',
   'home.how': 'Cara ia berfungsi',

@@ -3,30 +3,32 @@ import { configFor, PALETTES, QUALITY, SLOW_FRAME } from './config'
 import { createField } from './field'
 import type { Field } from './field'
 import { lineFragment, lineVertex, pointFragment, pointVertex } from './shaders'
-import { momentAt, STILL_MOMENT, TARGETS } from './timeline'
+import { FIRST_MOMENT, momentAt, STILL_MOMENT, TARGETS } from './timeline'
 import type { Stage } from './timeline'
 
 export type NetworkState = 'running' | 'paused' | 'still' | 'unavailable'
 export interface Network {
   setPaused(paused: boolean): void
+  setTheme(theme: Theme): void
   destroy(): void
 }
 
+type Theme = keyof typeof PALETTES
 const CAMERA_DISTANCE = 14
 const FIELD_OF_VIEW = 45
 const HALF_HEIGHT = CAMERA_DISTANCE * Math.tan((FIELD_OF_VIEW * Math.PI) / 360)
 const ROBOT_TOP = 2.72 // its height above its own centre
+const SHOULDERS = 3 // its width
 const WINDOW = { frames: 45, time: 1000 } // speed is judged after this many frames or milliseconds
 
 /** Draws the particles inside `host`, keeping them faint behind `text`. Returns null when WebGL is unavailable. */
-export function createNetwork(host: HTMLElement, text: HTMLElement, theme: keyof typeof PALETTES, onState: (state: NetworkState, quality: number, stage: Stage) => void): Network | null {
+export function createNetwork(host: HTMLElement, text: HTMLElement, theme: Theme, onState: (state: NetworkState, quality: number, stage: Stage) => void): Network | null {
   const canvas = document.createElement('canvas')
   // Asking for the context first lets us fall back quietly; Three.js would log an error.
   const context = canvas.getContext('webgl2', { alpha: true, antialias: false, powerPreference: 'low-power' })
   if (!context) return null
 
   const config = configFor(host.clientWidth)
-  const palette = PALETTES[theme]
   const field = createField(config)
   const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: false })
   renderer.setClearColor(0x000000, 0)
@@ -43,13 +45,14 @@ export function createNetwork(host: HTMLElement, text: HTMLElement, theme: keyof
     uTurn: { value: 0 },
     uPointer: { value: new Vector3(0, 0, 0) },
     uQuiet: { value: new Vector4(0, 0, 1, 1) },
-    uWhite: { value: colour(palette.main) },
-    uLavender: { value: colour(palette.highlight) },
+    uWhite: { value: new Vector3() },
+    uLavender: { value: new Vector3() },
   }
+  const purple = { value: new Vector3() }
   const scale = { value: 1 }
   const links = { value: 0 }
-  const points = new Points(pointGeometry(field), material(theme, pointVertex, pointFragment, { ...shared, uScale: scale, uPurple: { value: colour(palette.second) } }))
-  const lines = new LineSegments(lineGeometry(field), material(theme, lineVertex, lineFragment, { ...shared, uLinks: links, uReach: { value: config.connectionDistance }, uOpacity: { value: config.connectionOpacity } }))
+  const points = new Points(pointGeometry(field), material(pointVertex, pointFragment, { ...shared, uScale: scale, uPurple: purple }))
+  const lines = new LineSegments(lineGeometry(field), material(lineVertex, lineFragment, { ...shared, uLinks: links, uReach: { value: config.connectionDistance }, uOpacity: { value: config.connectionOpacity } }))
   points.frustumCulled = lines.frustumCulled = false // the shader moves them, so Three.js cannot judge
   scene.add(lines, points)
   host.append(canvas)
@@ -66,7 +69,7 @@ export function createNetwork(host: HTMLElement, text: HTMLElement, theme: keyof
   let paused = false
   let onScreen = true
   let lost = false
-  let story = 0 // seconds into the story
+  let story = FIRST_MOMENT // seconds into the story
   let stage: Stage = 'field'
   const target = { x: 0, y: 0, strength: 0, lookX: 0, lookY: 0 }
 
@@ -90,7 +93,10 @@ export function createNetwork(host: HTMLElement, text: HTMLElement, theme: keyof
     const y = (words.top + words.height / 2 - box.top) / height
     shared.uQuiet.value.set(x * 2 - 1, 1 - y * 2, Math.min(1.6, (words.width / width) * 1.02), words.height / height)
     const top = HALF_HEIGHT * (1 - (2 * (words.bottom - box.top + 26)) / height) // where the head may begin
-    const size = Math.min(1.75, Math.max(0.62, (top + HALF_HEIGHT) / 2.75), (HALF_HEIGHT * camera.aspect * 2) / 3.1)
+    // From shoulder to shoulder it takes 35 to 42% of a wide screen. Its body may run off the bottom edge.
+    const across = (part: number) => (HALF_HEIGHT * camera.aspect * 2 * part) / SHOULDERS
+    const room = (top + HALF_HEIGHT) / 2.1 // enough for the head and shoulders
+    const size = width < 640 ? Math.min(across(0.8), Math.max(0.7, room)) : Math.min(across(0.42), Math.max(across(0.35), room))
     shared.uRobot.value.set(0, top - ROBOT_TOP * size, size)
   }
   /** Sets the two targets for this moment of the story. */
@@ -107,6 +113,13 @@ export function createNetwork(host: HTMLElement, text: HTMLElement, theme: keyof
       stage = next
       report()
     }
+  }
+  /** Dark particles are drawn like ink on a light page. On a dark page they add light. */
+  function paint(next: Theme) {
+    shared.uWhite.value.copy(colour(PALETTES[next].main))
+    shared.uLavender.value.copy(colour(PALETTES[next].highlight))
+    purple.value.copy(colour(PALETTES[next].second))
+    for (const item of [points, lines]) item.material.blending = next === 'dark' ? AdditiveBlending : NormalBlending
   }
   function draw() {
     if (!lost) renderer.render(scene, camera)
@@ -216,11 +229,16 @@ export function createNetwork(host: HTMLElement, text: HTMLElement, theme: keyof
   })
   visibility.observe(host)
   sizes.observe(text) // fonts can change its height
+  paint(theme)
   resize()
   tell()
   update()
 
   return {
+    setTheme(next) {
+      paint(next)
+      if (!frame) draw()
+    },
     setPaused(value) {
       paused = value
       update()
@@ -282,8 +300,8 @@ function lineGeometry(field: Field) {
   return geometry
 }
 
-function material(theme: keyof typeof PALETTES, vertexShader: string, fragmentShader: string, uniforms: ShaderMaterial['uniforms']) {
-  return new ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: theme === 'dark' ? AdditiveBlending : NormalBlending })
+function material(vertexShader: string, fragmentShader: string, uniforms: ShaderMaterial['uniforms']) {
+  return new ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, depthTest: false })
 }
 
 /** The shaders write screen colours directly, so the hex value is used as it is. */

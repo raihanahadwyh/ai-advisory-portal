@@ -9,7 +9,7 @@
 - **The backend sends codes,** and the interface words them, so errors work in both languages.
 - **ATA has its own mark.** No government crest, and the footer says that this is a prototype for a fictional agency.
 - **Not a chat.** Each question is independent, so the page no longer looks like a conversation with memory. *Replaced by [ADR 0018](0018-chat-interface.md).*
-- **The robot** appears only in a small part of the landing page. Work pages use simple symbols.
+- **The robot** appears only in a small part of the landing page. Work pages use simple symbols. *The landing page part is replaced by [ADR 0019](0019-centred-home-page.md).*
 
 ## Rejected
 An internationalisation library: two languages and about 330 short texts do not need one.

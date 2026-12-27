@@ -89,7 +89,7 @@ export function createField(config: ParticleConfig, seed = 21): Field {
   // Stage 4. Particles and robot points are matched from left to right, so nobody has to cross the whole screen.
   const members: number[] = []
   for (let i = 0; i < count; i++) if (random() < config.robotShare) members.push(i)
-  members.sort((a, b) => result.dispersed[a * 3]! - result.dispersed[b * 3]!)
+  members.sort((a, b) => result.field[a * 3]! - result.field[b * 3]!)
   const points = sampleShape('robot', members.length).sort((a, b) => a.at[0] - b.at[0])
   members.forEach((particle, k) => {
     const point = points[k]!

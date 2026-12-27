@@ -3,7 +3,7 @@
   color-scheme: light;
   --font: 'Manrope Variable', system-ui, sans-serif;
   --serif: 'Instrument Serif', Georgia, serif; /* one phrase in a heading */
-  --text-display: clamp(2.1rem, 4.2vw, 3.3rem);
+  --text-display: clamp(2.25rem, 4.2vw, 3.75rem);
   --text-page: clamp(1.6rem, 2.6vw, 2rem);
   --text-section: 1.35rem;
   --text-card: 1.1rem;
@@ -18,6 +18,7 @@
   --control-height: 44px;
   --sidebar: 252px;
   --topbar: 64px;
+  --site-header: 77px; /* the height of the public header */
   --width: 74rem;
   --quick: 160ms ease-out;
   --calm: 240ms cubic-bezier(.2, .7, .2, 1);
@@ -48,8 +49,8 @@
   --shadow-raised: 0 18px 48px rgb(28 26 39 / .2);
   --veil: rgb(28 26 39 / .5);
   /* The particle animation */
-  --particle: #2d2748;
-  --particle-accent: #6a55b8;
+  --particle: #2b2445;
+  --particle-accent: #6a52c7;
   --glow: rgb(106 85 184 / .35);
 }
 :root[data-theme='dark'] {
@@ -79,7 +80,8 @@
   --shadow: none;
   --shadow-raised: 0 24px 64px rgb(0 0 0 / .55);
   --veil: rgb(8 8 11 / .74);
-  --particle: #f5f3f8;
-  --particle-accent: #c3b1f2;
+  --particle: #f4f2fa;
+  --particle-accent: #c4b1f2;
   --glow: rgb(195 177 242 / .3);
 }
+@media (max-width: 40rem) { :root { --site-header: 69px; } }

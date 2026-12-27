@@ -36,7 +36,10 @@ export const en = {
 
   // Landing page
   'home.title': 'Find a technology solution that fits your needs',
-  'home.lead': 'Describe your needs. We recommend relevant solutions and explain why they may fit.',
+  'home.h1': 'Find a technology solution that',
+  'home.h1.accent': 'fits your needs.',
+  'home.lead': 'Describe your needs. We recommend three solutions and explain why they may fit.',
+  'home.start': 'Get started',
   'home.pause': 'Pause background',
   'home.play': 'Play background',
   'home.how': 'How it works',

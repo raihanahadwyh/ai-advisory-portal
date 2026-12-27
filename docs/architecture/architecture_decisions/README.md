@@ -20,3 +20,4 @@
 | [0016](0016-always-three-with-honest-labels.md) | Always three products, with honest labels | Yes; replaces part of 0012 |
 | [0017](0017-open-documents-only.md) | Open documents only; size checked in the browser and the backend | Yes; replaces part of 0013 |
 | [0018](0018-chat-interface.md) | Chat interface for both AI features | Yes; replaces part of 0014 |
+| [0019](0019-centred-home-page.md) | Centred home page with full-screen particles | Yes; replaces part of 0014 |

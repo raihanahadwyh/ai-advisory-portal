@@ -11,6 +11,14 @@ const links = computed(() => [
   { to: '/#answers', text: t('nav.answers') },
   { to: '/#about', text: t('nav.about') },
 ])
+// On the home page the header lies on the first screen until the page is scrolled.
+const scrolled = ref(false)
+const look = () => (scrolled.value = window.scrollY > 24)
+onMounted(() => {
+  look()
+  window.addEventListener('scroll', look, { passive: true })
+})
+onBeforeUnmount(() => window.removeEventListener('scroll', look))
 watch(() => route.fullPath, () => (open.value = false))
 function escape() {
   if (!open.value) return
@@ -20,7 +28,7 @@ function escape() {
 </script>
 
 <template>
-  <header class="no-print" @keydown.esc="escape">
+  <header class="no-print" :class="{ clear: route.meta.full && !scrolled && !open }" @keydown.esc="escape">
     <div class="bar">
       <NuxtLink to="/" class="brand" :aria-label="t('portal.home')"><BrandLogo /></NuxtLink>
       <button ref="toggle" class="toggle" :aria-expanded="open" aria-controls="site-menu" @click="open = !open">
@@ -36,7 +44,8 @@ function escape() {
 </template>
 
 <style scoped>
-header { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
+header { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); transition: background var(--calm), border-color var(--calm); }
+header.clear { background: transparent; border-color: transparent; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: var(--s5); max-width: calc(var(--width) + 2 * var(--s5)); min-height: 76px; margin: 0 auto; padding: 0 var(--s5); }
 .brand { text-decoration: none; }
 .toggle { display: none; }

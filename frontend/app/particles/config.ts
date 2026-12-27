@@ -17,9 +17,9 @@ export interface ParticleConfig {
 }
 
 const DESKTOP: ParticleConfig = {
-  count: 13_000,
+  count: 15_000,
   nodeShare: 0.18,
-  robotShare: 0.82,
+  robotShare: 0.72,
   clusters: 30,
   spread: 1,
   connectionDistance: 0.85,
@@ -32,7 +32,7 @@ const DESKTOP: ParticleConfig = {
 }
 
 export function configFor(width: number): ParticleConfig {
-  if (width < 640) return { ...DESKTOP, count: 4_500, clusters: 14, spread: 0.42, connectionDistance: 0.8, robotShare: 0.88 }
+  if (width < 640) return { ...DESKTOP, count: 5_000, clusters: 14, spread: 0.42, connectionDistance: 0.8, robotShare: 0.8 }
   if (width < 1100) return { ...DESKTOP, count: 8_000, clusters: 22, spread: 0.75, connectionDistance: 0.9 }
   return DESKTOP
 }
@@ -48,8 +48,8 @@ export const QUALITY: Quality[] = [
 /** Slower than this on average, in milliseconds a frame, counts as struggling. */
 export const SLOW_FRAME = 26
 
-/** The main colour first; the other two only as highlights. On a light page the particles are drawn like ink. */
+/** Also in tokens.css, for the small illustrations. The main colour first; the other two only as highlights. On a light page the particles are drawn like ink. */
 export const PALETTES = {
-  dark: { main: '#f5f3f8', highlight: '#c3b1f2', second: '#9180c5' },
-  light: { main: '#2d2748', highlight: '#6a55b8', second: '#8b79cc' },
+  dark: { main: '#f4f2fa', highlight: '#c4b1f2', second: '#9180c5' },
+  light: { main: '#2b2445', highlight: '#6a52c7', second: '#8470d0' },
 }

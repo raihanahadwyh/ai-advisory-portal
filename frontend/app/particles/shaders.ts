@@ -44,7 +44,7 @@ float depth(float z) { return smoothstep(24.0, 9.0, z); }
 float quiet(vec4 clip) {
   vec2 d = abs((clip.xy / clip.w - uQuiet.xy) / uQuiet.zw);
   float r = pow(pow(d.x, 4.0) + pow(d.y, 4.0), 0.25);
-  return mix(0.16, 1.0, smoothstep(0.8, 1.3, r));
+  return mix(0.1, 1.0, smoothstep(1.15, 1.6, r));
 }
 `
 const targets = /* glsl */ `
@@ -77,7 +77,7 @@ void main() {
   vColour = mix(vColour, uLavender, 0.3 * sin(3.14159 * t) * step(0.6, fract(aTraits.y))); // a little light while travelling
 
   float twinkle = 0.8 + 0.2 * sin(aTraits.y * 3.0 + uTime * 0.6);
-  float light = mix(0.62 * twinkle, mix(0.22, 0.12 + 1.1 * aTraits.w * (1.0 - 0.62 * aLook.z), aTraits.z), robot);
+  float light = mix(0.62 * twinkle, mix(0.62 * twinkle, 0.12 + 1.1 * aTraits.w * (1.0 - 0.62 * aLook.z), aTraits.z), robot);
   float far = mix(depth(-view.z), 1.0, robot * aTraits.z);
   vAlpha = far * light * min(1.0, size) * quiet(gl_Position);
 }

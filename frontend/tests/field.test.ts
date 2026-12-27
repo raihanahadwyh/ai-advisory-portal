@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { configFor } from '../app/particles/config.ts'
 import { createField, linkNearby } from '../app/particles/field.ts'
 import { sampleShape, shapeFor } from '../app/particles/shapes.ts'
-import { LOOP_SECONDS, momentAt, STILL_MOMENT } from '../app/particles/timeline.ts'
+import { FIRST_MOMENT, LOOP_SECONDS, momentAt, STILL_MOMENT } from '../app/particles/timeline.ts'
 
 const config = configFor(1440)
 const field = createField(config)
@@ -64,6 +64,8 @@ test('the story never jumps, and closes its loop', () => {
     assert.ok(Math.abs(now.links - before.links) < 0.06, `links jump at ${t}`)
     before = now
   }
+  const soon = momentAt(FIRST_MOMENT + 7.5)
+  assert.deepEqual([momentAt(FIRST_MOMENT).to, soon.to, soon.progress], ['field', 'robot', 1]) // a visitor sees it soon
   assert.deepEqual([momentAt(STILL_MOMENT).to, momentAt(STILL_MOMENT).progress], ['robot', 1])
 })
 
