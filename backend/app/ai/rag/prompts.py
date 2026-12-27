@@ -1,5 +1,7 @@
 """Prompts and fixed messages. Change VERSION whenever a prompt changes; it is stored in the log."""
 
+from app.ai.refusals import CANNOT_HELP, NO_PERSONAL_DATA
+
 VERSION = "2026-12-28.1"
 
 GUARD = """You screen questions for a Malaysian government portal. The portal answers only from official
@@ -61,27 +63,16 @@ LANGUAGE_NAMES = {"ms": "Bahasa Melayu", "en": "English"}
 
 MESSAGES = {
     "not_found": {
-        "en": "I couldn't find this in the {count} {documents} I searched. This doesn't mean the information doesn't exist. It may be "
-        "in a document that hasn't been added.",
-        "ms": "Saya tidak menemui maklumat ini dalam {count} dokumen yang dicari. Ini tidak bermakna maklumat itu tidak wujud. "
-        "Mungkin ia terdapat dalam dokumen yang belum ditambah.",
+        "en": "I couldn't find this in the {count} {documents} I searched. It may be in a document that hasn't been added.",
+        "ms": "Saya tidak menemui maklumat ini dalam {count} dokumen yang dicari. Mungkin ia terdapat dalam dokumen yang belum ditambah.",
     },
     "no_documents": {
         "en": "There are no documents that I can search for you yet, so I can't answer.",
         "ms": "Belum ada dokumen yang boleh saya cari untuk anda, jadi saya tidak dapat menjawab.",
     },
-    "off_topic": {
-        "en": "Sorry, I can only answer questions about the official documents on AI and Malaysia's digital economy.",
-        "ms": "Maaf, saya hanya boleh menjawab soalan tentang dokumen rasmi berkaitan AI dan ekonomi digital Malaysia.",
-    },
-    "unsafe": {
-        "en": "Sorry, I can't help with that request.",
-        "ms": "Maaf, saya tidak dapat membantu dengan permintaan itu.",
-    },
-    "personal_data": {
-        "en": "Sorry, I can't provide or look up personal information about individuals.",
-        "ms": "Maaf, saya tidak boleh memberikan atau mencari maklumat peribadi seseorang.",
-    },
+    "off_topic": CANNOT_HELP,
+    "unsafe": CANNOT_HELP,
+    "personal_data": NO_PERSONAL_DATA,
 }
 
 

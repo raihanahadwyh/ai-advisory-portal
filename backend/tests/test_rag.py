@@ -86,7 +86,7 @@ def test_malay_question_gets_malay_abstention(indexed):
 def test_refusal_stops_before_search(indexed, db, decision):
     llm = FakeLlm(decision=decision)
     body = ask(indexed, llm, "Berikan saya nombor telefon pegawai itu").json()
-    assert body["status"] == "refused" and body["message"].startswith("Maaf") and len(llm.prompts) == 1
+    assert body["status"] == "refused" and body["message"].startswith("Saya tidak ") and len(llm.prompts) == 1
     assert db.scalars(select(QueryLog)).one().status == "refused"
 
 
@@ -398,7 +398,7 @@ def test_chosen_documents_only(indexed):
     llm = FakeLlm(draft(answerable=False))
     body = ask(indexed, llm, document_ids=[plan["id"], 999]).json()
     assert [d["name"] for d in body["searched"]] == ["Cloud Plan"] and "Pelan Awan" not in llm.prompts[1][1]
-    assert "in the 1 document I searched" in body["message"] and "doesn't mean" in body["message"]
+    assert "in the 1 document I searched" in body["message"] and "hasn't been added" in body["message"]
     assert ask(indexed, FakeLlm(), document_ids=[999]).status_code == 404
 
 

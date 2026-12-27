@@ -15,7 +15,8 @@
 | [0011](0011-document-inspection-before-indexing.md) | Quarantine, scan, sanitise and review before indexing | Yes |
 | [0012](0012-honest-match-classes-and-editable-needs.md) | Match classes from checks; assumptions the user confirms | Partly; see 0016 |
 | [0013](0013-public-access-and-document-classification.md) | Public recommendations; access applied before retrieval | Partly; see 0015 and 0017 |
-| [0014](0014-bilingual-light-first-public-service.md) | Bahasa Melayu first, light first, one set of tokens | Yes |
+| [0014](0014-bilingual-light-first-public-service.md) | Bahasa Melayu first, light first, one set of tokens | Yes, except the page layout; see 0018 |
 | [0015](0015-two-roles-and-login-for-both-features.md) | Two roles, as in the brief; login for both features | Yes; replaces part of 0013 |
 | [0016](0016-always-three-with-honest-labels.md) | Always three products, with honest labels | Yes; replaces part of 0012 |
 | [0017](0017-open-documents-only.md) | Open documents only; size checked in the browser and the backend | Yes; replaces part of 0013 |
+| [0018](0018-chat-interface.md) | Chat interface for both AI features | Yes; replaces part of 0014 |

@@ -5,6 +5,7 @@ import re
 from app.ai.language import Language
 from app.ai.recommender.catalogue import NeedTag, Product
 from app.ai.recommender.ranking import SOFTWARE, Criterion, Match, MatchClass, Needs, Requirement, Result
+from app.ai.refusals import CANNOT_HELP, NO_PERSONAL_DATA
 
 VERSION = "2026-12-28.2"
 
@@ -105,18 +106,9 @@ MESSAGES = {
         "en": "What task should the technology do, and where would it be used?",
         "ms": "Apakah tugas yang perlu dilakukan oleh teknologi ini, dan di manakah ia akan digunakan?",
     },
-    "off_topic": {
-        "en": "This service only recommends technology for a work need, such as delivery, cleaning, security or managing records.",
-        "ms": "Perkhidmatan ini hanya mengesyorkan teknologi untuk keperluan kerja seperti penghantaran, pembersihan, keselamatan atau pengurusan rekod.",
-    },
-    "unsafe": {
-        "en": "Sorry, I can't help with that request.",
-        "ms": "Maaf, saya tidak dapat membantu dengan permintaan itu.",
-    },
-    "personal_data": {
-        "en": "Sorry, I can't provide or look up personal information about individuals.",
-        "ms": "Maaf, saya tidak boleh memberikan atau mencari maklumat peribadi seseorang.",
-    },
+    "off_topic": CANNOT_HELP,
+    "unsafe": CANNOT_HELP,
+    "personal_data": NO_PERSONAL_DATA,
 }
 
 # Quick answers to the clarifying question. Each covers purposes that exist in the catalogue.
@@ -282,6 +274,15 @@ def detail(criterion: Criterion, product: Product, needs: Needs, language: Langu
 def count(match: Match, language: Language) -> str:
     met, checked = sum(c.met for c in match.criteria), len(match.criteria)
     return f"Meets {met} of {checked}" if language == "en" else f"Memenuhi {met} daripada {checked}"
+
+
+def lead(best: Match, needs: Needs, language: Language) -> str:
+    """The first sentence of a result. It names the need, so the user can see that it was understood."""
+    joiner = {"en": " or ", "ms": " atau "} if needs.any_purpose else {"en": " and ", "ms": " dan "}
+    purpose, name = tag_list(needs.tags, language, joiner[language]), best.product.name
+    if language == "ms":
+        return f"Bagi {purpose}, padanan paling hampir ialah {name}."
+    return f"For {purpose}, the closest match is {name}."
 
 
 def main_gap(match: Match, needs: Needs, language: Language) -> str | None:

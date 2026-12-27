@@ -110,6 +110,7 @@ export interface Recommendation {
   outcome: string
   language: 'ms' | 'en'
   message: string | null
+  lead: string | null
   request: string | null
   requirements: Requirement[]
   needs: Needs | null

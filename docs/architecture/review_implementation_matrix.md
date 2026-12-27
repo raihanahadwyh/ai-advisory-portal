@@ -15,7 +15,7 @@
 | 7 | Landing page explains the service | Slogan | `index.vue` | None | None | Done | Browser |
 | 8 | Upload shortcut on overview | None | `overview.vue` | None | None | Done | Browser |
 | 9 | Smaller headers | Large headings and art | `PageHeader`, `overview.vue` | None | None | Done | Position measured at 1366 x 768 |
-| 10 | Privacy notice near inputs; hide emails (**emails are shown again: the brief wants the user in the log**) | Masking not explained | `RequestForm`, `privacy.vue`, `AccountLabel` | Retention, masking of landlines and spaced IC numbers | `audit_events` | Done | Tests; search of logs, database and AI requests |
+| 10 | Privacy notice near inputs; hide emails (**emails are shown again: the brief wants the user in the log**) | Masking not explained | `ChatComposer`, `privacy.vue`, `AccountLabel` | Retention, masking of landlines and spaced IC numbers | `audit_events` | Done | Tests; search of logs, database and AI requests |
 | 11 | Login help | None | `login.vue` | None | None | Partial: help text and show password. No online reset, because the portal sends no email | Browser |
 | 12 | No product that meets nothing (**replaced: the brief asks for three, see ADR 0016**) | Shown as partial | `ResultView` | `ranking.py` | None | Done with labels: such a product is a "related option" and shows "Meets 0" | 270 rule combinations |
 | 13 | Show and edit the interpretation | Silent "uses lifts" | `RequirementReview`, `RequirementEditor` | `graph.py`, `recalculate()` | None | Done | Both languages |

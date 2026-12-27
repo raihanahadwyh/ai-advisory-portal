@@ -3,16 +3,25 @@ import { useCatalogueText } from '~/locales/catalogue'
 import type { Needs, Recommendation } from '~/types/api'
 
 const props = defineProps<{ reply: Recommendation; busy: boolean }>()
-const emit = defineEmits<{ change: [needs: Needs]; again: [] }>()
+const emit = defineEmits<{ change: [needs: Needs]; print: [] }>()
 const { t } = useLanguage()
 const words = useCatalogueText()
 const details = useTemplateRef('details')
 const labels = computed(() => props.reply.products[0]?.criteria.map((c) => c.label) ?? [])
-const print = () => window.print()
+const review = useTemplateRef('review')
+const comparison = useTemplateRef<HTMLElement>('comparison')
+const comparing = ref(false)
+async function compare() {
+  comparing.value = !comparing.value
+  await nextTick()
+  comparison.value?.scrollIntoView({ block: 'nearest' })
+}
 </script>
 
 <template>
-  <div class="result" :lang="reply.language">
+  <div class="result">
+    <p v-if="reply.lead">{{ reply.lead }} {{ t('find.three') }}</p>
+    <FindRequirementReview ref="review" :reply="reply" :busy="busy" @change="emit('change', $event)" />
     <!-- Shown only when something is not met. The reasons come from the checks that ran. -->
     <section v-if="reply.message" class="notice warn" aria-labelledby="why-title">
       <h2 id="why-title">{{ reply.message }}</h2>
@@ -47,25 +56,23 @@ const print = () => window.print()
 
     <p class="muted note">{{ t('find.note') }} <NuxtLink to="/how-we-match">{{ t('footer.match') }}</NuxtLink></p>
 
-    <details class="no-print">
-      <summary>{{ t('find.compare') }}</summary>
-      <div class="table wide" tabindex="0" role="region" :aria-label="t('find.compare')">
-        <table>
-          <thead><tr><th scope="col">{{ t('find.criterion') }}</th><th v-for="p in reply.products" :key="p.id" scope="col">{{ p.name }}</th></tr></thead>
-          <tbody>
-            <tr v-for="(label, i) in labels" :key="label"><th scope="row">{{ label }}</th><td v-for="p in reply.products" :key="p.id"><FindCheckMark :result="p.criteria[i]!.result" :detail="p.criteria[i]!.detail" /></td></tr>
-            <tr><th scope="row">{{ t('find.price') }}</th><td v-for="p in reply.products" :key="p.id">{{ p.price }}</td></tr>
-            <tr><th scope="row">{{ t('find.lead') }}</th><td v-for="p in reply.products" :key="p.id">{{ t('find.weeks', { n: p.lead_time_weeks }) }}</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </details>
-
     <div class="actions no-print">
-      <button @click="print"><AppIcon name="print" :size="18" />{{ t('find.print') }}</button>
+      <button class="compact" :disabled="busy" @click="review!.edit()"><AppIcon name="edit" :size="17" />{{ t('find.edit') }}</button>
+      <button class="compact" :aria-expanded="comparing" @click="compare">{{ t('find.compare') }}</button>
+      <button class="compact" @click="emit('print')"><AppIcon name="print" :size="17" />{{ t('find.print') }}</button>
       <OfficerLink />
-      <button @click="emit('again')">{{ t('find.again') }}</button>
     </div>
+    <div v-if="comparing" ref="comparison" class="table wide no-print" tabindex="0" role="region" :aria-label="t('find.compare')">
+      <table>
+        <thead><tr><th scope="col">{{ t('find.criterion') }}</th><th v-for="p in reply.products" :key="p.id" scope="col">{{ p.name }}</th></tr></thead>
+        <tbody>
+          <tr v-for="(label, i) in labels" :key="label"><th scope="row">{{ label }}</th><td v-for="p in reply.products" :key="p.id"><FindCheckMark :result="p.criteria[i]!.result" :detail="p.criteria[i]!.detail" /></td></tr>
+          <tr><th scope="row">{{ t('find.price') }}</th><td v-for="p in reply.products" :key="p.id">{{ p.price }}</td></tr>
+          <tr><th scope="row">{{ t('find.lead') }}</th><td v-for="p in reply.products" :key="p.id">{{ t('find.weeks', { n: p.lead_time_weeks }) }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
     <ResultFeedback :reference="reply.reference" />
     <FindProductDetails ref="details" />
   </div>
@@ -94,8 +101,7 @@ h4 { font-size: 1.02rem; }
 .checks li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: var(--s4); padding: 9px 0; border-top: 1px solid var(--line); }
 ol > li > button { grid-column: 1 / -1; justify-self: start; }
 .note { max-width: 75ch; }
-details { min-width: 0; }
-summary { width: fit-content; padding: 10px 0; font-weight: 600; cursor: pointer; }
+.table { min-width: 0; scroll-margin: 5.5rem 0 9rem; }
 table { min-width: 42rem; }
 thead th { font-size: 1rem; color: var(--ink); }
 tbody th { width: 24%; font-weight: 600; }

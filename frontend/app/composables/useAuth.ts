@@ -9,7 +9,10 @@ export function useAuth() {
 
   // Emptied rather than removed, because the page that shows a conversation may still be on screen.
   const conversations = CONVERSATIONS.map((key) => useState<unknown[]>(key, () => []))
-  const forget = () => conversations.forEach((c) => (c.value = []))
+  const forget = () => conversations.forEach((c, i) => {
+    c.value = []
+    remember(CONVERSATIONS[i]!, []) // also when no chat page is open
+  })
 
   async function check() {
     if (user.value === undefined) {

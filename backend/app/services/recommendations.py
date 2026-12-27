@@ -167,6 +167,7 @@ def to_result(state: RecommendState, request: str) -> RecommendationOut:
         outcome=state["outcome"],
         language=language,
         message=state.get("message"),
+        lead=texts.lead(shown[0], needs, language) if status == "recommended" else None,
         request=request if status != "refused" else None,
         requirements=requirements(needs, state.get("basis", {}), language) if reviewed else [],
         needs=needs if reviewed else None,

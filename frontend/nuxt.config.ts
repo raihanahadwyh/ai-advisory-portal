@@ -9,12 +9,14 @@ export default defineNuxtConfig({
   },
   devtools: { enabled: false },
   telemetry: false,
-  css: ['@fontsource-variable/manrope/index.css', '~/assets/tokens.css', '~/assets/main.css'],
+  css: ['@fontsource-variable/manrope/index.css', '@fontsource/instrument-serif/400-italic.css', '~/assets/tokens.css', '~/assets/main.css'],
   runtimeConfig: {
     apiBase: 'http://127.0.0.1:8000', // server only; override with NUXT_API_BASE
   },
   app: {
     head: {
+      // The phone's keyboard makes the page smaller instead of covering the message box.
+      viewport: 'width=device-width, initial-scale=1, interactive-widget=resizes-content',
       htmlAttrs: { lang: 'ms', 'data-theme': 'light' },
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
       // Applies a stored choice before the first paint, so a dark page never flashes white.

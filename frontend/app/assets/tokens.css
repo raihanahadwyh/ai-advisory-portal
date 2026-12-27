@@ -2,6 +2,7 @@
 :root {
   color-scheme: light;
   --font: 'Manrope Variable', system-ui, sans-serif;
+  --serif: 'Instrument Serif', Georgia, serif; /* one phrase in a heading */
   --text-display: clamp(2.1rem, 4.2vw, 3.3rem);
   --text-page: clamp(1.6rem, 2.6vw, 2rem);
   --text-section: 1.35rem;
@@ -49,6 +50,7 @@
   /* The particle animation */
   --particle: #2d2748;
   --particle-accent: #6a55b8;
+  --glow: rgb(106 85 184 / .35);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
@@ -79,4 +81,5 @@
   --veil: rgb(8 8 11 / .74);
   --particle: #f5f3f8;
   --particle-accent: #c3b1f2;
+  --glow: rgb(195 177 242 / .3);
 }

@@ -53,8 +53,9 @@ function escape() {
       </div>
     </header>
     <div class="content">
-      <main id="main" tabindex="-1"><slot /></main>
-      <SiteFooter />
+      <main id="main" tabindex="-1" :class="{ chat: route.meta.chat }"><slot /></main>
+      <!-- In a chat the message box takes the bottom of the page. -->
+      <SiteFooter v-if="!route.meta.chat" />
     </div>
   </div>
 </template>
@@ -76,6 +77,7 @@ nav a.router-link-active { font-weight: 700; color: var(--accent); background: v
 .content { display: flex; flex-direction: column; min-width: 0; }
 main { flex: 1; width: 100%; max-width: calc(var(--width) + 2 * var(--s6)); margin: 0 auto; padding: var(--s6) var(--s6) var(--s7); outline: none; }
 
+main.chat { display: flex; flex-direction: column; padding-bottom: 0; }
 @media (max-width: 64rem) {
   .frame { display: flex; flex-direction: column; }
   .content { flex: 1; }
@@ -85,8 +87,9 @@ main { flex: 1; width: 100%; max-width: calc(var(--width) + 2 * var(--s6)); marg
   .collapsible { display: none; }
   .collapsible.open { position: absolute; inset: 100% 0 auto; display: flex; max-height: calc(100dvh - 68px); background: var(--surface); border-bottom: 1px solid var(--line); box-shadow: var(--shadow-raised); }
   main { padding: var(--s5); }
+  main.chat { padding-bottom: 0; }
 }
-@media (max-width: 40rem) { .top { padding: 0 var(--s4); } main { padding: var(--s5) var(--s4) var(--s6); } }
+@media (max-width: 40rem) { .top { padding: 0 var(--s4); } main { padding: var(--s5) var(--s4) var(--s6); } main.chat { padding: var(--s4) var(--s4) 0; } }
 @media (max-width: 24rem) { .toggle { width: 44px; padding: 0; } .toggle span { position: absolute; clip-path: inset(50%); } }
 @media print { .frame { display: block; } }
 </style>

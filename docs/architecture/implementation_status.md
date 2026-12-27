@@ -79,8 +79,8 @@ Tested on 28 December in Chromium against the real backend, with the real ClamAV
 
 | Check | Result |
 |---|---|
-| End-to-end browser checks, both roles, after the upload change | 178 of 178 |
-| Backend tests, after the upload change | 584 of 584 |
+| End-to-end browser checks, both roles, after the chat interface | 209 of 209 |
+| Backend tests, after the chat interface | 584 of 584 |
 | Accessibility scan (axe-core, WCAG 2.2 AA rules), light and dark | No violations on 24 views in each theme |
 | Sideways scrolling at 1366, 768, 393, 360 and 320 pixels | None on 14 pages and states |
 | ClamAV with the portal's own settings | All four official PDFs scanned, the largest in 9 seconds. A test virus in a compressed attachment was found. A limit set too low kept the file in quarantine |

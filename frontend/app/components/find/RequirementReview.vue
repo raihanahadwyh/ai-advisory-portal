@@ -21,17 +21,14 @@ function remove(r: Requirement) {
   needs.preferences = needs.preferences.filter((p) => p !== r.key)
   emit('change', needs)
 }
+defineExpose({ edit: () => editor.value!.open(props.reply.needs!) })
 const answerLift = (needed: boolean) => emit('change', { ...props.reply.needs!, assumed: [], lift_required: needed || null })
 </script>
 
 <template>
-  <section class="panel" aria-labelledby="understood-title">
-    <header>
-      <h2 id="understood-title">{{ t('find.understood') }}</h2>
-      <button class="compact no-print" :disabled="busy" @click="editor!.open(reply.needs!)"><AppIcon name="edit" :size="17" />{{ t('find.edit') }}</button>
-    </header>
-    <p class="request"><span class="hint">{{ t('find.request') }}:</span> {{ reply.request }}</p>
-    <ul :lang="reply.language">
+  <section :aria-label="t('find.understood')">
+    <h2>{{ t('find.understood') }}</h2>
+    <ul>
       <li v-for="r in checked" :key="r.label">
         <span>{{ r.label }}<span v-if="r.state === 'preferred'" class="hint"> ({{ t('find.wish') }})</span></span>
         <button v-if="removable(r)" class="no-print" :disabled="busy" :aria-label="t('find.remove', { label: r.label })" @click="remove(r)"><AppIcon name="close" :size="16" /></button>
@@ -49,10 +46,8 @@ const answerLift = (needed: boolean) => emit('change', { ...props.reply.needs!, 
 </template>
 
 <style scoped>
-.panel { display: grid; gap: var(--s3); }
-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
-h2 { font-size: 1.15rem; }
-.request { white-space: pre-line; overflow-wrap: anywhere; }
+section { display: grid; gap: var(--s2); }
+h2 { font-size: 1rem; }
 ul { display: flex; flex-wrap: wrap; gap: var(--s2); padding: 0; list-style: none; }
 li { display: inline-flex; align-items: center; min-height: 36px; padding-left: 12px; font-size: .95rem; font-weight: 600; background: var(--sunken); border: 1px solid var(--line-control); border-radius: var(--radius-control); }
 li > span { padding: 5px 12px 5px 0; }

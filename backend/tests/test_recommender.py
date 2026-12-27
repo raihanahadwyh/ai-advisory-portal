@@ -322,6 +322,7 @@ def test_hospital_request_gets_three_ranked_products(public, db):
         ("P03", "related"),
     ]
     assert [p["reason"] for p in body["products"]] == [GOOD["P01"], GOOD["P02"], GOOD["P03"]]
+    assert body["lead"] == "For delivering medicine or specimens, the closest match is CarryBot M3."
     product, second, _ = body["products"]
     assert product["price"] == "RM80,000 to RM120,000"
     assert (product["count"], product["gap"]) == ("Meets 1 of 1", None)
@@ -508,6 +509,7 @@ def test_uncovered_purpose_and_refusals(public, db):
         ("P01", "related"),
         ("P02", "related"),
     ]
+    assert cooks["lead"] is None  # nothing here is a match
     assert cooks["products"][0]["gap"] == "made for delivering food trays"
     # Another limit does not turn the nearest purpose into the one that was asked for.
     path = f"{URL}/{cooks['reference']}/requirements"

@@ -236,6 +236,7 @@ class RecommendationOut(BaseModel):
     outcome: str
     language: Literal["ms", "en"]
     message: str | None
+    lead: str | None  # names the need and the first product
     request: str | None  # as stored, with identifiers masked
     requirements: list[RequirementOut]
     needs: Needs | None  # the same requirements, ready to be edited and sent back
