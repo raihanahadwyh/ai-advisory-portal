@@ -15,11 +15,15 @@ flowchart TD
     D --> E[validate]
     E -->|problems, first time| D
     E -->|nothing supported| N
-    E --> Z[answer with citations]
+    E --> V[verify]
+    V -->|nothing supported| N
+    V --> Z[answer with citations]
 ```
 
-- **retrieve:** six passages in the user's language and four in the other.
-- **validate:** each statement needs a valid evidence number, its figures must appear in the cited passages, and the language must be right. Statements that still fail after one retry are removed. Each keeps at most three citations unless more are needed to cover its figures.
+- **retrieve:** searches only documents that the reader may see. Six passages in the user's language, four in the other, and the best of up to three documents not yet included. Passages that give orders to an AI are held back unless a person approved the document.
+- **generate:** passages are marked as untrusted reference material. Each statement comes with an exact quote. The reply also names parts without evidence and other documents with their own answer.
+- **validate:** each quote must really be in its passage, its figures must appear in the cited passages, and the language must be right. Statements that still fail after one retry are removed. Each keeps at most three citations unless more are needed to cover its figures.
+- **verify:** a second model call compares each statement with its passages and removes unsupported ones. If it cannot run, the page says so.
 
 ## Recommendations (`backend/app/ai/recommender/graph.py`)
 
@@ -31,12 +35,13 @@ flowchart TD
     B -->|purpose not in catalogue| N[no match]
     B --> C["rank_products (code only)"]
     C --> D[explain]
-    D --> Z[exact, then partial]
+    D --> Z[exact, partial, alternative]
     Q -.->|reply| B
+    Z -.->|"user corrects needs (no AI)"| C
 ```
 
-- **understand:** fills typed fields. Its format has no field for a product. An indoor or outdoor setting is ignored unless the user's words mention it.
-- **rank_products:** see [ADR 0007](architecture_decisions/0007-deterministic-recommender.md).
+- **understand:** fills typed fields. Its format has no field for a product. Settings, numbers and lift needs are ignored unless the user's words mention them. A number of floors becomes a question about lifts.
+- **rank_products:** see [ADR 0007](architecture_decisions/0007-deterministic-recommender.md) and [ADR 0012](architecture_decisions/0012-honest-match-classes-and-editable-needs.md).
 - **explain:** the model describes what a product is for. Shortfalls are written only by code. A reason with an unknown number or in the wrong language is replaced by plain wording.
 
 ## When things fail

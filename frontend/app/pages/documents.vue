@@ -44,9 +44,11 @@ const post = (d: PortalDocument, path: string, body?: object) => attempt(() => $
 const patch = (d: PortalDocument, changes: object) => attempt(() => $fetch(`/api/documents/${d.id}`, { method: 'PATCH', body: changes }))
 
 async function readAgain(d: PortalDocument) {
+  menu.value = undefined
   if (await confirm.value!.ask({ title: t('docs.read.title'), body: t('docs.read.text', { name: d.name }), action: t('docs.read') })) post(d, 'process', { scope: 'read' })
 }
 async function remove(d: PortalDocument) {
+  menu.value = undefined
   if (await confirm.value!.ask({ title: t('docs.delete.title'), body: t('docs.delete.text', { name: d.name }), action: t('docs.delete'), danger: true })) attempt(() => $fetch(`/api/documents/${d.id}`, { method: 'DELETE' }))
 }
 async function decide(d: PortalDocument, decision: 'approve' | 'exclude_pages' | 'reject') {
@@ -91,7 +93,7 @@ onBeforeUnmount(() => {
 <template>
   <PageHeader :title="t('docs.title')" :description="t('docs.text')" />
   <div class="page">
-    <DocumentsUploadForm @uploaded="(name) => { received = name; attempt(async () => {}) }" />
+    <DocumentsUploadForm @started="received = ''" @uploaded="(name) => { received = name; attempt(async () => {}) }" />
     <p v-if="received" class="notice good" role="status">{{ t('docs.received', { name: received }) }}</p>
     <p v-if="failure" class="notice bad" role="alert">{{ failureText(failure) }}</p>
 
@@ -108,11 +110,11 @@ onBeforeUnmount(() => {
         <thead><tr><th>{{ t('docs.document') }}</th><th>{{ t('docs.pages') }}</th><th>{{ t('docs.status') }}</th><th>{{ t('docs.uploaded') }}</th><th><span class="sr">{{ t('docs.actions') }}</span></th></tr></thead>
         <tbody>
           <tr v-for="d in documents" :key="d.id">
-            <td class="name">
+            <td class="name"><div>
               <strong>{{ d.name }}</strong>
               <span>{{ [d.issuer, d.version].filter(Boolean).join(', ') || t('not.provided') }}</span>
               <StatusBadge :tone="d.classification === 'terhad' ? 'warn' : 'plain'">{{ d.classification === 'terhad' ? 'Terhad' : 'Terbuka' }}</StatusBadge>
-            </td>
+            </div></td>
             <td :data-label="t('docs.pages')" class="number">
               {{ d.page_count || '–' }}
               <span v-if="d.pages_by_method.ocr" class="hint">{{ t('docs.scanned', { n: d.pages_by_method.ocr }) }}</span>
@@ -163,7 +165,8 @@ onBeforeUnmount(() => {
 .table { overflow: visible; }
 td { font-size: .95rem; }
 td > span:not(.badge) { display: block; }
-.name { display: grid; gap: 6px; min-width: 13rem; border-bottom: 0; overflow-wrap: anywhere; }
+.name { min-width: 13rem; overflow-wrap: anywhere; }
+.name > div { display: grid; gap: 6px; }
 .name strong { font-size: 1rem; }
 .status { min-width: 14rem; max-width: 24rem; }
 .status > * + *, .unread > * + * { margin-top: 6px; }

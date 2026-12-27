@@ -120,7 +120,7 @@ section { display: grid; gap: var(--s2); }
 summary { width: fit-content; min-height: 28px; font-weight: 600; color: var(--accent); cursor: pointer; }
 details ul { padding: var(--s2) 0 0 1.3rem; }
 .evidence { position: sticky; top: var(--s4); display: grid; gap: var(--s3); justify-items: start; max-height: calc(100dvh - 2 * var(--s4)); padding: var(--s5); overflow-y: auto; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius-panel); }
-.evidence header { display: flex; justify-content: space-between; gap: var(--s4); width: 100%; }
+.evidence header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s4); width: 100%; }
 blockquote { width: 100%; margin: 0; padding: var(--s4); line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; background: var(--sunken); border-radius: var(--radius-control); }
 @media (max-width: 40rem) { .sources li { grid-template-columns: auto minmax(0, 1fr); } .sources button { grid-column: 2; justify-self: start; } .evidence { padding: var(--s4); } }
 </style>

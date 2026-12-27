@@ -383,6 +383,48 @@ Reading the reasons exposed a second fault that every automatic check had passed
 
 **Try it:** ask something, sign out, sign in as the other user, and open the same page.
 
+## Challenge 15: The scanner said "OK" to files it had not checked
+
+**1. Context.** Every upload had to be scanned for malware before the AI could use it.
+
+**2. Problem encountered.** Two files could pass without a real check: a very large PDF, and a PDF with malware attached inside it.
+
+**3. Investigation and root cause.** ClamAV skips the part of a file above its size limit and still answers OK. The JDN guideline is 252 MB, well above the default. Separately, a test with the real engine showed that it did not open a compressed attachment inside a PDF.
+
+**4. Solutions considered.** Trust the answer, lower our upload limit, or **make "not fully scanned" a separate result and scan attachments one by one**.
+
+**5. Implemented solution.** ClamAV is told to report when it reaches a limit, and the portal treats that as not scanned. Attachments are unpacked in the separate PDF process and scanned one at a time.
+
+**6. Verification.** Run against the real ClamAV engine: the 252 MB file scanned in about 9 seconds, was held in quarantine when the limit was set too low, and the attached test virus was found. The official virus signatures could not be downloaded in the development workspace, so a small local signature file was used.
+
+**7. Lessons learned.** Ask what a tool does when it cannot do its job. Test security with the real tool, not only a stand-in.
+
+**8. Interview explanation**
+> "A scanner's OK can mean 'I found nothing' or 'I didn't look'. We found both cases by testing with the real engine, so anything short of a complete scan keeps the document in quarantine."
+
+**Try it:** `REAL_CLAMAV_PORT=3310 pytest -k real_scanner` with a ClamAV that has the EICAR signature.
+
+## Challenge 16: A robot that met nothing was a "partial match"
+
+**1. Context.** The first design filled the list up to three products, because the brief asks for the top three.
+
+**2. Problem encountered.** A reviewer noticed that a canteen tray robot was offered for hospital medicine. It met none of the requirements.
+
+**3. Investigation and root cause.** "Partial" only meant "related and not exact". Nobody had defined what it must meet. The same review showed that "3 floors" had silently become "uses lifts".
+
+**4. Solutions considered.** Hide the worst result, raise a score limit, or **define each class from the checks themselves**.
+
+**5. Implemented solution.** Each condition is met, not met or not known. Classes follow from that, and the list is never padded. Floors become a question that the user answers.
+
+**6. Verification.** A test runs 18 purposes with five sets of conditions and checks that every shown product has a reason.
+
+**7. Lessons learned.** This was our own earlier decision, and it was wrong for users. A label needs a definition before it needs a colour.
+
+**8. Interview explanation**
+> "We had padded the list to three. A review showed that one good match is better than three weak ones, so now a product must earn its label, and the others are listed as considered, with the reason."
+
+**Try it:** ask for a robot to deliver medicine across 3 floors, then answer the question about lifts.
+
 ---
 
 # Part 2: Decisions
@@ -414,7 +456,7 @@ Each answer has the detail first, then a spoken version.
 
 ### Walk me through your architecture. How does information flow?
 The browser talks only to the Nuxt server. Nuxt serves the pages and forwards `/api` to FastAPI. FastAPI reads the session cookie, loads the user, checks the role, then calls a service function. Services use PostgreSQL and the file store. Uploading returns at once, and a background job extracts the pages.
-**Example:** uploading the JDN file gives status `uploaded`, then `processing`, then `extracted`, and the page refreshes every two seconds until it finishes.
+**Example:** an uploaded file is `quarantined` until it is scanned and inspected, then `ready`, `processing` and `searchable`. The page refreshes until it finishes.
 A question goes through a fixed workflow: detect language, screen, search, write, check, then answer or decline. The result is logged either way.
 > "It's a modular monolith. Nuxt handles the interface and forwards API calls. FastAPI handles login, permissions and business logic. PostgreSQL holds the data. Slow work, like reading PDFs, runs in the background."
 
@@ -429,43 +471,43 @@ Nuxt 3, in the original plan, is out of support. FastAPI validates inputs from t
 > "Nuxt 3 had reached end of life, so I approved moving to Nuxt 4. FastAPI gives us validation and reusable permission checks in the same language as the AI libraries."
 
 ### How would you scale it?
-Three things assume one backend process: background jobs, the login limit and the PDF lock. Move jobs to a durable queue with worker processes, move the limit to a shared store, and put files in object storage. Then run several API instances. Measure before adding a vector index.
+Three things assume one backend process: background jobs, the request limits and handling one document at a time. Move jobs to a durable queue with worker processes, move the limit to a shared store, and put files in object storage. Then run several API instances. Measure before adding a vector index.
 > "First I'd remove the assumptions that there's only one process. Jobs go to a queue, the login limit to a shared store, and files to object storage. After that the API can run several copies."
 
 ## B. Documents
 
 ### How does document ingestion work?
-Check the extension, the `%PDF-` marker, the size and that it opens. Fingerprint the content with SHA-256 to catch duplicates. Save under a random name. Then, in the background, extract each page, use OCR where needed, infer printed page numbers and save all pages in one transaction.
+Check the extension, the `%PDF-` marker and the size. Fingerprint the content with SHA-256 to catch duplicates. Save it into quarantine under a random name. Then, in the background, validate it in a separate process, scan it and its attachments with ClamAV, remove active content from a copy, read each page, use OCR where needed, infer printed page numbers and save all pages in one transaction.
 **Example:** renaming a stored file does not get it past the duplicate check.
 Then pages are cut into passages of up to 2,400 characters, about one page, each within one page, and embedded in batches.
-> "We validate the file, fingerprint it to catch duplicates, and store it under a random name. A background job reads each page, uses OCR only where there's no text, and saves everything together. If it fails halfway, nothing partial is left."
+> "Every upload starts in quarantine. We scan it, remove anything active, read it and look for text that gives orders to an AI. Only then is it indexed. If a check can't finish, it stays in quarantine. A background job reads each page, uses OCR only where there's no text, and saves everything together. If it fails halfway, nothing partial is left."
 
 ### What is RAG and why use it?
 Retrieval-augmented generation finds relevant passages first, then asks the model to answer only from them. Here it matters because the code already knows which page each passage came from, so the page in a citation is never written by the model.
 > "We search the documents first and give the model only the relevant passages. Since we know each passage's page, the citation comes from our database, not from the model's memory."
 
 ### How does retrieval work?
-The question becomes a vector, and PostgreSQL finds the nearest passages. We take six in the user's language and four in the other.
+The question becomes a vector, and PostgreSQL finds the nearest passages. We take six in the user's language and four in the other, and the best passage of any document left out. Only documents that the user may read are searched.
 **Example:** MyDIGITAL exists in both languages, so a single list could fill with two copies of the same page.
 **Limit:** exact terms may be missed. Keyword search is the planned fix if the evaluation shows it.
 > "Meaning-based search in PostgreSQL. We reserve places for each language, because one document exists in both and would otherwise take up all the results."
 
 ### What does LangGraph do?
-It holds the question workflow: seven steps with visible branches to refuse, retry once or say "not found". The steps are ordinary functions.
+It holds the question workflow: eight steps with visible branches to refuse, retry once or say "not found". The steps are ordinary functions.
 > "It makes the branches explicit. You can see on one screen where the system refuses, retries or gives up. Plain Python would work too; I value being able to see and test each path."
 
 ### How do you reduce hallucination and check support?
-The model must attach evidence numbers to each statement. Code rejects a statement with no valid number, with a figure that is not in the cited passage, or in the wrong language. It retries once, telling the model what was wrong, then drops what still fails.
+The model must give an exact quote for each statement. Code rejects a statement whose quote is not in the passage, with a figure that is not in the cited passage, or in the wrong language. It retries once, telling the model what was wrong, then drops what still fails. A second model call then checks each statement against its passage.
 **Example:** in a test, "95%" is rejected because the passage says 80%.
-**Limit:** a wrong paraphrase without figures can pass, so people must still review the evaluation.
-> "We don't trust the model's word. Each statement needs evidence, and code checks that any number in it really appears there. It can't catch every bad paraphrase, and we say so."
+**Limit:** the second check uses the same model, so both can be wrong. People must still review the evaluation.
+> "We don't trust the model's word. Each statement needs a quote that really is on the page, and a second check asks if the quote supports it. It can't catch every bad paraphrase, and we say so."
 
 ### What if the evidence is insufficient?
 There are three ways to reach "not found": nothing similar enough, the model says the evidence does not answer, or no statement survives checking. The message is fixed text in the user's language.
 > "It says it couldn't find the answer, in the user's language. That text is fixed, so the model can't improvise."
 
 ### How do you handle prompt injection?
-Questions and passages are sent as labelled data, separate from the instructions. The model has no tools or database access, and its reply must fit a fixed format that code checks.
+Uploaded text, OCR, metadata and notes are checked for orders to an AI, and a person decides about anything found. Questions and passages are sent as labelled data, separate from the instructions. The model has no tools or database access, and its reply must fit a fixed format that code checks.
 **Limit:** wording alone cannot stop every attack. The protection is that a fooled model has very little power.
 > "Assume the model can be fooled, then limit the damage. It has no tools, it can't choose pages, and code checks what it returns."
 
@@ -480,13 +522,13 @@ The same request could rank differently each time, and the model could invent a 
 > "The model is good at understanding a request but shouldn't be the authority on facts. It fills in a form; code does the filtering and ranking, which we can test and repeat."
 
 ### How are requirements identified, and what are need tags?
-The model fills in typed fields (lift, payload, runtime, languages, budget, lead time) and picks from 18 fixed purposes. A reviewed file links each product to purposes it is designed for and nearby ones. The page shows "What I understood", so the user can spot a misreading.
+The model fills in typed fields (lift, payload, runtime, languages, budget, lead time) and picks from 18 fixed purposes. A reviewed file links each product to purposes it is designed for and nearby ones. The page shows "What we understood". The user can change or remove each item, and rules recalculate without AI.
 **Limit:** if the model misreads the request, the ranking is correct for the wrong need. That is why it is shown.
 > "Tags are a shared vocabulary between the request and the catalogue. The user also sees how we read the request, because that's the one step that can go wrong quietly."
 
 ### How are mandatory constraints, exact and partial matches handled?
-An exact match is designed for the purpose and meets every mandatory requirement. Others are partial, with each failure named by code. Scores only order products inside a group.
-**Example:** for medicine across three floors, CarryBot M3 is exact. CarryBot L6 is partial, because it is made for heavy linen.
+An exact match meets every mandatory condition. A partial match serves the purpose but has a gap. An alternative misses the purpose but meets something uncommon. Everything else is left out. Scores only order products inside a group.
+**Example:** for medicine across three floors, CarryBot M3 is exact. CarryBot L6 is an alternative if lifts are needed, because it is made for heavy linen. TrayRunner S is not recommended.
 > "A cheap product can never buy its way past a failed requirement. Price only decides order among products that are already equal on requirements."
 
 ### Why these weights?
@@ -526,7 +568,7 @@ Database rules, not only code: unique file fingerprint, unique page per document
 ## E. Security and reliability
 
 ### How is role-based access enforced?
-A dependency on the whole document router requires an admin. The role comes from the database on each request.
+Each route names the role it needs. Documents also have a classification, applied inside the search query. The role comes from the database on each request.
 **Example:** one test compares its route list with the API's real document routes, so a new route without a permission test makes the suite fail.
 > "On the server, for every request. The token only says who you are; the role is looked up each time, so removing someone's admin rights works immediately."
 
@@ -538,14 +580,14 @@ Argon2 password hashes, secrets only in `.env`, no request bodies in logs, and v
 ## F. Testing
 
 ### How did you test it, and what are the limits?
-There are 148 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
+There are 368 automated tests against real PostgreSQL, including four on the official PDFs, plus a browser run and hand-made failures. Small PDFs are generated by the tests, so the copyrighted files are not needed.
 A scripted stand-in replaces Gemini in tests, so every branch can be forced. A separate command asks 33 real questions and checks the outcome, language and page.
 **Results so far:** documents 31 of 33, then 33 of 33 after one prompt fix. A third run gave 32, with one miss that looks like an incomplete answer key. Recommendations: the right first product in all 23 cases of the second run.
 **Limits:** no load test. The question set is small and was written by the assistant, and a person must still confirm that each sentence is supported.
 > "We have automated tests against a real database, tests on the official documents, and we broke things on purpose: cancelled an upload, killed the server mid-job, stopped the database. On real questions it did well, but the sets are small and we also read the answers, which caught faults the checks missed. What we haven't tested is load."
 
 ### What would you improve before production?
-HTTPS, single sign-on with MFA, a durable queue, malware scanning, backups with practised restores, separate database roles, and a model arrangement that suits government data.
+HTTPS, single sign-on with MFA, a durable queue, a scanner service managed by the ministry, backups with practised restores, separate database roles, and a model arrangement that suits government data.
 > "Identity and data handling first, then resilience: backups, a proper job queue and monitoring."
 
 ---

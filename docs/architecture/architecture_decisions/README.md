@@ -11,4 +11,8 @@
 | [0007](0007-deterministic-recommender.md) | Code ranks, the model reads and explains | Yes |
 | [0008](0008-cookie-sessions-and-server-roles.md) | Cookie sessions, roles checked on the server | Yes |
 | [0009](0009-public-landing-page-and-particle-network.md) | Public landing page, mixed rendering, WebGL particle network | Yes, partly replaced by 0010 |
-| [0010](0010-dark-experience-and-conversations.md) | One dark theme, two conversations, a particle story | Yes |
+| [0010](0010-dark-experience-and-conversations.md) | One dark theme, two conversations, a particle story | Replaced by 0014, except the animation |
+| [0011](0011-document-inspection-before-indexing.md) | Quarantine, scan, sanitise and review before indexing | Yes |
+| [0012](0012-honest-match-classes-and-editable-needs.md) | Match classes from checks; assumptions the user confirms | Yes |
+| [0013](0013-public-access-and-document-classification.md) | Public recommendations; access applied before retrieval | Yes |
+| [0014](0014-bilingual-light-first-public-service.md) | Bahasa Melayu first, light first, one set of tokens | Yes |

@@ -70,7 +70,7 @@
 - **Approach:** OpenID Connect, mapping groups to roles; the server role checks stay.
 - **Dependencies and risks:** ministry identity team; wrong group mapping could grant admin access.
 
-### D05. Malware scanning
+### D05. Malware scanning (built on 28 December; see ADR 0011)
 - **Description:** scanning uploads before processing.
 - **Not essential because:** only the Admin uploads, and the test files are known.
 - **Deferred because:** a scanner adds a service and start-up time.
@@ -78,7 +78,7 @@
 - **Approach:** quarantine folder, ClamAV or the ministry's scanner, then indexing.
 - **Dependencies and risks:** signature updates; false positives. Until then, file type, size and parse checks apply.
 
-### D11. Retention and tamper-evident audit
+### D11. Retention and tamper-evident audit (automatic deletion and an audit trail are built; protection against tampering is not)
 - **Description:** automatic log expiry and proof that logs were not altered.
 - **Not essential because:** the brief needs a viewable query log.
 - **Deferred because:** retention periods are a policy decision for the ministry.

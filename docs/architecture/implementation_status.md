@@ -1,6 +1,6 @@
 # Implementation Status
 
-**As of:** 26 December 2026, evening. Both main features are built, two days ahead of the roadmap.
+**As of:** 28 December 2026. Both main features are built. The UI/UX review is implemented: see the [matrix](review_implementation_matrix.md) and "Public-service version" below.
 
 | Capability | Requirements | Status | Evidence |
 |---|---|---|---|
@@ -23,7 +23,7 @@
 
 ## Test evidence
 
-148 automated tests pass on Python 3.13 and PostgreSQL 16.16, including four that read the official PDFs.
+368 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
 
 | Document | Pages | PDF text | OCR | No text | Printed page |
 |---|---:|---:|---:|---:|---|
@@ -74,7 +74,24 @@ Reading run 3 also found one wrong sentence that passed every check: it called "
 
 **Run 2.** A request for a cooking machine was refused as off-topic, although run 1 had handled the same request correctly. Replies vary between runs. One reason was also garbled ("supports lift use is not supported"). The model no longer describes shortfalls, because code lists them already, and the rule for off-topic requests is clearer. Two new cases were added. **Not yet rerun.**
 
-## Dark experience
+## Public-service version
+
+Tested on 28 December in Chromium against the real backend, with the real ClamAV engine and a **stand-in for Gemini**.
+
+| Check | Result |
+|---|---|
+| End-to-end browser checks, visitor to administrator | 146 of 146 |
+| Accessibility scan (axe-core, WCAG 2.2 AA rules), light and dark | No violations on 24 views in each theme |
+| Sideways scrolling at 1366, 768, 393, 360 and 320 pixels | None on 14 pages and states |
+| ClamAV with the portal's own settings | All four official PDFs scanned, the largest in 9 seconds. A test virus in a compressed attachment was found. A limit set too low kept the file in quarantine |
+| False alarms from the check for orders to an AI | None on the 506 official pages |
+| Upgrade from the earlier database | Two indexed documents went through quarantine and became searchable with no embedding calls |
+| Personal data | An IC number, two phone numbers and an email were in no AI request, server log or database export. The person's name was |
+| Frontend: unit tests, type check, build | 10 of 10; pass; pass |
+
+**Not tested here:** real Gemini with the new prompts, Docker with this version, the download of official virus signatures, a projector, Safari, Firefox, and people who use assistive technology. The evaluation results above belong to earlier prompts. **Rerun both evaluations.**
+
+## Dark experience (earlier version, replaced)
 
 Implemented and tested in Chromium on 27 December, against the real backend with a **stand-in for Gemini**. Not yet run in Docker or with real Gemini. Reasons are in [ADR 0010](architecture_decisions/0010-dark-experience-and-conversations.md).
 

@@ -2,7 +2,7 @@
 import type { Failure } from '~/composables/errorMessage'
 import type { Classification } from '~/types/api'
 
-const emit = defineEmits<{ uploaded: [name: string] }>()
+const emit = defineEmits<{ started: []; uploaded: [name: string] }>()
 const { t } = useLanguage()
 const { user } = useAuth()
 const service = useService()
@@ -35,6 +35,7 @@ function upload() {
   const shown = name.value.trim() || file.value.name
   failure.value = undefined
   progress.value = 0
+  emit('started')
   // fetch cannot report upload progress, so this one request uses XMLHttpRequest.
   const request = new XMLHttpRequest()
   request.open('POST', '/api/documents')

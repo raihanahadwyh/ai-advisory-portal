@@ -21,8 +21,8 @@ onMounted(async () => {
       <!-- Shown as plain text. Vue escapes it, so nothing in it can run. -->
       <ul>
         <li v-for="(f, i) in findings" :key="i">
-          <strong>{{ t(`kind.${f.kind}` as 'kind.exfiltrate') }}</strong>
-          <span class="hint"> {{ f.page ? t('docs.found.page', { n: f.page }) : f.place }}<template v-if="f.ocr">, {{ t('docs.found.ocr') }}</template></span>
+          <strong>{{ t(`kind.${f.kind}` as 'kind.exfiltrate') }}</strong>{{ ' ' }}
+          <span class="hint">{{ f.page ? t('docs.found.page', { n: f.page }) : f.place }}<template v-if="f.ocr">, {{ t('docs.found.ocr') }}</template></span>
           <q>{{ f.excerpt }}</q>
         </li>
       </ul>
