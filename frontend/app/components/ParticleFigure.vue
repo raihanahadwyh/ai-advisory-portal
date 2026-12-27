@@ -5,6 +5,7 @@ import type { ShapeName } from '~/particles/shapes'
 /** A small illustration made of points. It is drawn once, and turns gently only while `active`. */
 const props = withDefaults(defineProps<{ shape: ShapeName; count?: number; turn?: number; tilt?: number; active?: boolean }>(), { count: 1700, turn: -0.55, tilt: 0.26 })
 const canvas = useTemplateRef<HTMLCanvasElement>('canvas')
+const { theme } = useTheme()
 let frame = 0
 let sway = 0
 let last = 0
@@ -35,7 +36,9 @@ function draw() {
     el.height = Math.round(height)
   }
   pen.clearRect(0, 0, el.width, el.height)
-  pen.globalCompositeOperation = 'lighter'
+  pen.globalCompositeOperation = theme.value === 'dark' ? 'lighter' : 'source-over'
+  const style = getComputedStyle(el)
+  const [main, accentColour] = [style.getPropertyValue('--particle').trim(), style.getPropertyValue('--particle-accent').trim()]
   const { middle, tall, wide } = bounds.value
   const scale = 0.88 * Math.min(height / 2 / tall, width / 2 / wide)
   const [ct, st] = [Math.cos(props.turn + sway), Math.sin(props.turn + sway)]
@@ -48,7 +51,7 @@ function draw() {
     const z = (py - middle) * sp + z1 * cp
     const near = 9 / (9 - z)
     pen.globalAlpha = Math.min(1, (0.14 + 0.86 * light) * (0.7 + 0.18 * z))
-    pen.fillStyle = accent ? '#c3b1f2' : '#f5f3f8'
+    pen.fillStyle = accent ? accentColour! : main!
     pen.fillRect(width / 2 + x * scale * near, height / 2 - y * scale * near, dot, dot)
   }
 }
@@ -67,7 +70,7 @@ watch(() => props.active, (active) => {
   last = performance.now()
   frame = requestAnimationFrame(step)
 })
-watch(() => props.shape, () => draw())
+watch(() => [props.shape, theme.value], () => nextTick(draw))
 onMounted(() => {
   watcher = new ResizeObserver(draw)
   watcher.observe(canvas.value!)
@@ -83,6 +86,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.figure { position: relative; width: 100%; height: 200px; background: radial-gradient(closest-side, rgb(145 128 197 / .13), transparent); }
+.figure { position: relative; width: 100%; height: 200px; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 </style>

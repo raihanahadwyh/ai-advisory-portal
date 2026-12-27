@@ -48,5 +48,8 @@ export const QUALITY: Quality[] = [
 /** Slower than this on average, in milliseconds a frame, counts as struggling. */
 export const SLOW_FRAME = 26
 
-/** White first; lavender and muted purple only as highlights. */
-export const PALETTE = { white: '#f5f3f8', lavender: '#c3b1f2', purple: '#9180c5' }
+/** The main colour first; the other two only as highlights. On a light page the particles are drawn like ink. */
+export const PALETTES = {
+  dark: { main: '#f5f3f8', highlight: '#c3b1f2', second: '#9180c5' },
+  light: { main: '#2d2748', highlight: '#6a55b8', second: '#8b79cc' },
+}

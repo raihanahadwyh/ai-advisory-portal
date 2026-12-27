@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = useLanguage()
 interface Request { title: string; body: string; action: string; danger?: boolean }
 
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
@@ -20,8 +21,8 @@ defineExpose({ ask })
     <form v-if="request" method="dialog">
       <h2 id="confirm-title">{{ request.title }}</h2>
       <p class="muted">{{ request.body }}</p>
-      <div class="choices">
-        <button value="no" autofocus>Cancel</button>
+      <div class="actions choices">
+        <button value="no" autofocus>{{ t('cancel') }}</button>
         <button value="yes" :class="request.danger ? 'danger' : 'primary'">{{ request.action }}</button>
       </div>
     </form>
@@ -30,5 +31,5 @@ defineExpose({ ask })
 
 <style scoped>
 form { display: grid; gap: var(--s3); overflow-wrap: anywhere; }
-.choices { display: flex; justify-content: flex-end; gap: var(--s3); margin-top: var(--s3); }
+.choices { justify-content: flex-end; margin-top: var(--s3); }
 </style>

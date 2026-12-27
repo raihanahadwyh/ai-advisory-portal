@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 
 from app.ai.gemini import AiError, Embedder, Llm, get_embedder, get_llm
 from app.api.deps import Db, SignedInCaller
-from app.core.errors import AppError
+from app.core.errors import ai_failure
 from app.schemas.api import AnswerOut, QuestionIn
 from app.services.questions import ask
 
@@ -15,7 +15,7 @@ def ai_services() -> tuple[Llm, Embedder]:
     try:
         return get_llm(), get_embedder()
     except AiError as exc:
-        raise AppError(503, "ai_unavailable", str(exc)) from exc
+        raise ai_failure(exc.code) from exc
 
 
 @router.post("")

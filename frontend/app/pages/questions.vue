@@ -1,121 +1,109 @@
 <script setup lang="ts">
-import type { Answer } from '~/types/api'
+import type { Answer, DocumentRef } from '~/types/api'
 
-useHead({ title: 'Ask a question | AI Advisory Portal' })
-const { turns, busy, send, retry, restart } = useConversation<{ question: string }, Answer>('questions', '/api/questions')
+const { lang, t } = useLanguage()
+useHead({ title: () => t('ask.title') })
+const { turns, busy, slow, send, stop, retry, clear } = useRequests<{ question: string; document_ids?: number[] }, Answer>('questions', '/api/questions')
+const failureText = useFailureText()
 const question = ref('')
-const composer = useTemplateRef('composer')
+const form = useTemplateRef('form')
+const documents = ref<DocumentRef[]>()
+const chosen = ref<number[]>([])
+const comparisons = ref<Record<number, { document: DocumentRef; reply?: Answer; failure?: ReturnType<typeof failureOf> }[]>>({})
 
-const suggestions = [
-  { lang: 'en', text: 'What are the key responsible AI principles?' },
-  { lang: 'en', text: 'What are the targets of the Malaysia Digital Economy Blueprint?' },
-  { lang: 'en', text: 'What does official guidance say about adopting AI in the public sector?' },
-  { lang: 'ms', text: 'Apakah prinsip etika AI untuk sektor awam?' },
-]
+const examples = computed(() => lang.value === 'ms'
+  ? ['Apakah prinsip AI yang bertanggungjawab untuk sektor awam?', 'Apakah sasaran Rangka Tindakan Ekonomi Digital Malaysia?', 'Siapakah aktor AI dan apakah tanggungjawab mereka?']
+  : ['What are the key responsible AI principles?', 'What are the targets of the Malaysia Digital Economy Blueprint?', 'Who are the AI actors and what are they responsible for?'])
+const newestFirst = computed(() => [...turns.value].reverse())
+const latest = computed(() => turns.value.at(-1))
+const announcement = computed(() => (latest.value?.reply ? t(`outcome.${latest.value.reply.status}`) : ''))
 
+onMounted(async () => {
+  documents.value = await $fetch<DocumentRef[]>('/api/documents/searchable').catch(() => undefined)
+  chosen.value = documents.value?.map((d) => d.id) ?? []
+})
 function ask(text = question.value) {
   const asked = text.trim()
-  send(asked, { question: asked })
+  const some = documents.value && chosen.value.length > 0 && chosen.value.length < documents.value.length
+  send(asked, { question: asked, ...(some ? { document_ids: [...chosen.value] } : {}) })
   question.value = ''
 }
-function startAgain() {
-  restart()
-  composer.value?.focus()
+function rephrase(text: string) {
+  question.value = text
+  form.value?.focus()
 }
-/** Opens the cited passage and moves the keyboard to it. */
-function show(turn: number, number: number) {
-  const source = document.getElementById(`source-${turn}-${number}`)
-  source?.querySelector('details')?.setAttribute('open', '')
-  source?.focus({ preventScroll: true })
+/** Asks the same question of each document alone, so that two frameworks are never merged. */
+async function compare(id: number, text: string, reply: Answer, others: DocumentRef[]) {
+  const used = reply.searched.filter((d) => reply.citations.some((c) => c.document_id === d.id))
+  comparisons.value[id] = [...used, ...others].slice(0, 3).map((document) => ({ document }))
+  for (const side of comparisons.value[id]!) {
+    try {
+      side.reply = await $fetch<Answer>('/api/questions', { method: 'POST', body: { question: text, document_ids: [side.document.id] } })
+    } catch (e) {
+      side.failure = failureOf(e)
+    }
+  }
+}
+function clearAll() {
+  clear()
+  comparisons.value = {}
+  form.value?.focus()
 }
 </script>
 
 <template>
-  <div class="chat">
-    <ChatHeader title="Ask a question" description="Answers come only from the official documents in this portal. Each statement names its document and page." shape="documents" :started="turns.length > 0" @restart="startAgain">
-      Ask a question, <span class="serif">see the evidence.</span>
-    </ChatHeader>
+  <PageHeader :title="t('ask.title')" :description="t('ask.text')">
+    <button v-if="turns.length" class="compact" @click="clearAll">{{ t('ask.again') }}</button>
+  </PageHeader>
 
-    <div class="thread" role="log" aria-label="Conversation">
-      <ChatMessage from="assistant" name="AI Advisory Assistant">
-        <p>Hello! I'm your AI Advisory Assistant.</p>
-        <p>I can help you explore Malaysia's AI policies, understand official guidance and find information from relevant documents. You can write in Bahasa Melayu or English.</p>
-        <p>What would you like to know today?</p>
-        <ul v-if="!turns.length" class="suggestions">
-          <li v-for="s in suggestions" :key="s.text"><button :lang="s.lang" @click="ask(s.text)">{{ s.text }}</button></li>
-        </ul>
-      </ChatMessage>
-
-      <template v-for="turn in turns" :key="turn.id">
-        <ChatMessage :id="`turn-${turn.id}`" from="user">{{ turn.text }}</ChatMessage>
-
-        <ChatMessage v-if="turn.error" from="assistant" name="AI Advisory Assistant">
-          <p class="notice bad">{{ turn.error }}</p>
-          <div><button class="compact" :disabled="busy" @click="retry(turn.id)">Try again</button></div>
-        </ChatMessage>
-        <ChatMessage v-else-if="!turn.reply" from="assistant" name="AI Advisory Assistant" busy>
-          <LoadingLine>Searching the documents and checking the sources…</LoadingLine>
-        </ChatMessage>
-        <ChatMessage v-else from="assistant" name="AI Advisory Assistant" :wide="turn.reply.citations.length > 0">
-          <article class="answer" :lang="turn.reply.language">
-            <p v-if="turn.reply.message" class="notice">{{ turn.reply.message }}</p>
-            <template v-if="turn.reply.statements.length">
-              <h2 class="label">{{ turn.reply.language === 'ms' ? 'Jawapan' : 'Answer' }}</h2>
-              <p v-for="(s, i) in turn.reply.statements" :key="i" class="statement">
-                {{ s.text }}&nbsp;<a v-for="n in s.citations" :key="n" class="cite" :href="`#source-${turn.id}-${n}`" :aria-label="`${turn.reply.language === 'ms' ? 'Sumber' : 'Source'} ${n}`" @click="show(turn.id, n)">{{ n }}</a>
-              </p>
-            </template>
-            <section v-if="turn.reply.citations.length" class="sources">
-              <h2 class="label">{{ turn.reply.language === 'ms' ? 'Bukti sokongan' : 'Supporting evidence' }}</h2>
-              <ol>
-                <li v-for="c in turn.reply.citations" :id="`source-${turn.id}-${c.number}`" :key="c.number" tabindex="-1">
-                  <span class="cite" aria-hidden="true">{{ c.number }}</span>
-                  <div>
-                    <strong>{{ c.document }}</strong>
-                    <span class="page">{{ pageLabel(c) }}</span>
-                    <details>
-                      <summary>{{ turn.reply.language === 'ms' ? 'Lihat petikan' : 'Show passage' }}</summary>
-                      <p class="excerpt" tabindex="0">{{ c.excerpt }}</p>
-                    </details>
-                  </div>
-                </li>
-              </ol>
-              <p class="hint">{{
-                turn.reply.language === 'ms'
-                  ? 'Jawapan ini dijana oleh AI. Semak halaman sumber sebelum menggunakannya.'
-                  : 'This answer was generated by AI. Check the source page before relying on it.'
-              }}</p>
-            </section>
-          </article>
-        </ChatMessage>
-      </template>
+  <div class="panel start">
+    <RequestForm id="question" ref="form" v-model="question" :label="t('ask.label')" :placeholder="t('ask.placeholder')" :action="t('send')" :busy="busy" :min="3" @submit="ask()" @stop="stop" />
+    <details v-if="documents?.length" class="scope">
+      <summary>{{ t('ask.documents') }}: {{ chosen.length === documents.length ? t('ask.documents.all', { n: documents.length }) : t('ask.documents.some', { n: chosen.length, total: documents.length }) }}</summary>
+      <fieldset>
+        <legend class="sr">{{ t('ask.documents') }}</legend>
+        <label v-for="d in documents" :key="d.id" class="choice"><input v-model="chosen" type="checkbox" :value="d.id" :disabled="chosen.length === 1 && chosen[0] === d.id"><span>{{ d.name }}<span class="hint"> {{ [d.issuer, d.version].filter(Boolean).join(', ') }}<template v-if="d.restricted">, {{ t('ask.restricted') }}</template></span></span></label>
+      </fieldset>
+    </details>
+    <p v-else-if="documents" class="notice warn">{{ t('ask.documents.none') }}</p>
+    <div v-if="!turns.length" class="examples">
+      <p class="hint">{{ t('ask.examples') }}</p>
+      <ul><li v-for="e in examples" :key="e"><button class="compact" @click="ask(e)">{{ e }}</button></li></ul>
     </div>
-
-    <ChatComposer ref="composer" v-model="question" label="Your question, in Bahasa Melayu or English" placeholder="Ask about AI policy, guidance or the digital economy" :busy="busy" :min="3" :max="1000" send="Send question" @submit="ask()">
-      <p v-if="turns.length" class="hint each">Each question is answered on its own, so include the details it needs.</p>
-    </ChatComposer>
   </div>
+
+  <p class="sr" role="status">{{ announcement }}</p>
+  <article v-for="turn in newestFirst" :key="turn.id" class="turn">
+    <h2>{{ turn.text }}</h2>
+    <WaitingLine v-if="!turn.reply && !turn.failure" :slow="slow">{{ t('ask.busy') }}</WaitingLine>
+    <div v-else-if="turn.failure" class="notice" :class="turn.failure.code === 'stopped' ? '' : 'bad'" role="alert">
+      <p>{{ failureText(turn.failure) }}</p>
+      <div><button class="compact" :disabled="busy" @click="retry(turn.id)">{{ t('try.again') }}</button></div>
+    </div>
+    <template v-else-if="turn.reply">
+      <AskAnswerView :id="`answer-${turn.id}`" :reply="turn.reply" @compare="compare(turn.id, turn.text, turn.reply, $event)" @rephrase="rephrase(turn.text)" />
+      <section v-if="comparisons[turn.id]" class="compare" :aria-label="t('ask.compare.title')">
+        <h3>{{ t('ask.compare.title') }}</h3>
+        <div v-for="side in comparisons[turn.id]" :key="side.document.id" class="panel">
+          <h4>{{ side.document.name }}</h4>
+          <AskAnswerView v-if="side.reply" :id="`compare-${turn.id}-${side.document.id}`" :reply="{ ...side.reply, separate: [], searched: [] }" @rephrase="rephrase(turn.text)" />
+          <p v-else-if="side.failure" class="notice bad" role="alert">{{ failureText(side.failure) }}</p>
+          <LoadingLine v-else>{{ t('ask.busy') }}</LoadingLine>
+        </div>
+      </section>
+    </template>
+  </article>
 </template>
 
 <style scoped>
-.chat { display: flex; flex-direction: column; min-height: calc(100dvh - var(--s7)); margin-bottom: calc(-1 * var(--s8)); }
-.thread { display: grid; gap: var(--s6); }
-.suggestions { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s2) 0 0; list-style: none; }
-.suggestions button { min-height: 40px; padding: 9px 16px; font-weight: 500; font-size: .88rem; text-align: left; color: var(--ink-2); border-color: var(--line-control); }
-.suggestions button:hover { color: var(--ink); border-color: var(--accent); }
-.answer { display: grid; gap: var(--s4); }
-.statement { max-width: 46rem; font-size: 1.04rem; line-height: 1.75; }
-.cite { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; font-size: .78rem; font-weight: 700; line-height: 1; color: var(--accent); background: var(--hover); border-radius: 5px; text-decoration: none; }
-.statement .cite { display: inline; padding: 4px 8px; margin-right: 3px; white-space: nowrap; } /* inline keeps it on the line of the last word */
-a.cite:hover { color: var(--page); background: var(--accent); }
-.sources { display: grid; gap: var(--s3); margin-top: var(--s3); padding-top: var(--s5); border-top: 1px solid var(--line); }
-.sources ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: var(--s3); align-items: start; padding: 0; list-style: none; }
-.sources li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); transition: border-color var(--quick); }
-.sources li:is(:target, :focus) { border-color: var(--accent); }
-.sources strong { display: block; font-size: .92rem; font-weight: 600; line-height: 1.4; }
-.page { font-size: var(--text-small); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-summary { width: fit-content; margin-top: var(--s1); font-size: var(--text-small); color: var(--accent); cursor: pointer; }
-.excerpt { margin-top: var(--s2); padding: var(--s3); max-height: 18rem; overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; font-size: var(--text-small); color: var(--ink-2); background: var(--page); }
-.each { padding: 0 var(--s4) var(--s2); }
-@media (max-width: 62rem) { .chat { min-height: calc(100dvh - var(--topbar) - var(--s6)); margin-bottom: calc(-1 * var(--s6)); } }
+.start { display: grid; gap: var(--s4); }
+.scope { padding-top: var(--s3); border-top: 1px solid var(--line); }
+summary { width: fit-content; min-height: 28px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.examples { display: grid; gap: var(--s2); }
+.examples ul { display: flex; flex-wrap: wrap; gap: var(--s2); padding: 0; list-style: none; }
+.examples button { min-height: 40px; padding: 8px 14px; font-weight: 550; text-align: left; }
+.turn { display: grid; gap: var(--s4); margin-top: var(--s6); padding-top: var(--s5); border-top: 1px solid var(--line); }
+.turn > h2 { max-width: 50rem; white-space: pre-line; overflow-wrap: anywhere; }
+.compare { display: grid; gap: var(--s4); }
+.compare .panel { display: grid; gap: var(--s4); }
 </style>

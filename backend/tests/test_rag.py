@@ -164,7 +164,7 @@ def test_without_a_key_the_portal_still_extracts(admin):
     document = admin.get("/api/documents").json()[0]
     assert document["status"] == "ready" and document["error_code"] == "no_ai_key"
     response = admin.post(ASK, json={"question": "What is the target?"})
-    assert response.status_code == 503 and "GEMINI_API_KEY" in response.text
+    assert response.json()["error"]["code"] == "ai_not_configured" and "GEMINI" not in response.text
 
 
 def test_indexing_continues_where_it_stopped(admin, db, monkeypatch):

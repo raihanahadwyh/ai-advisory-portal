@@ -1,18 +1,21 @@
 <script setup lang="ts">
 const props = defineProps<{ error: { statusCode: number } }>()
+const { lang, t } = useLanguage()
+const { theme } = useTheme()
 const missing = computed(() => props.error.statusCode === 404)
+useHead({ title: () => t(missing.value ? 'missing.title' : 'down.title'), htmlAttrs: { lang, 'data-theme': theme } })
 </script>
 
 <template>
-  <main class="failure">
+  <main>
     <BrandLogo />
-    <ParticleFigure shape="robot" :count="2600" />
-    <h1>{{ missing ? 'Page not found' : 'The portal is unavailable' }}</h1>
-    <p class="muted">{{ missing ? 'Check the address, or start from the home page.' : 'The service could not be reached. Try again shortly.' }}</p>
-    <button class="primary" @click="clearError({ redirect: '/' })">Go to the home page</button>
+    <h1>{{ t(missing ? 'missing.title' : 'down.title') }}</h1>
+    <p class="muted">{{ t(missing ? 'missing.text' : 'error.unreachable') }}</p>
+    <button class="primary" @click="clearError({ redirect: '/' })">{{ t('go.home') }}</button>
+    <SitePreferences />
   </main>
 </template>
 
 <style scoped>
-.failure { display: grid; justify-items: start; gap: var(--s4); max-width: 26rem; margin: 8vh auto 0; padding: 0 var(--s5) var(--s6); }
+main { display: grid; justify-items: start; gap: var(--s5); max-width: 32rem; margin: 12vh auto 0; padding: 0 var(--s5) var(--s6); }
 </style>

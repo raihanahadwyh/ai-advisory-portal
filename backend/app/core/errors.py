@@ -20,6 +20,18 @@ class AppError(Exception):
         self.status, self.code, self.message = status, code, message
 
 
+AI_MESSAGES = {
+    "ai_unavailable": "The AI service is not available right now. Try again shortly.",
+    "ai_daily_limit": "The AI service has reached its limit for today. Try again tomorrow.",
+    "ai_not_configured": "The AI service has not been set up yet.",
+}
+
+
+def ai_failure(code: str) -> AppError:
+    """What users read. The provider's own problem stays in the logs and the document list."""
+    return AppError(503, code, AI_MESSAGES[code])
+
+
 def _response(request: Request, status: int, code: str, message: str) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)
     body = {"error": {"code": code, "message": message, "request_id": request_id}}

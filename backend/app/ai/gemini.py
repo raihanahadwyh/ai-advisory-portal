@@ -20,7 +20,11 @@ Schema = TypeVar("Schema", bound=BaseModel)
 
 
 class AiError(Exception):
-    """The provider could not do the work. The message is safe to show."""
+    """The provider could not do the work. The message is for administrators; users see a wording of `code`."""
+
+    def __init__(self, message: str, code: str = "ai_unavailable"):
+        super().__init__(message)
+        self.code = code
 
 
 class InvalidOutput(AiError):
@@ -63,7 +67,7 @@ def with_retries[Result](
             problem, retry = "The AI service could not be reached.", True
         if not retry or attempt == len(waits):
             log.error("AI call failed", extra={"problem": problem, "attempts": attempt + 1})
-            raise AiError(problem)
+            raise AiError(problem, "ai_daily_limit" if "daily limit" in problem else "ai_unavailable")
         log.warning("AI call will be retried", extra={"problem": problem, "wait_seconds": waits[attempt]})
         sleep(waits[attempt])
     raise AssertionError("unreachable")
@@ -139,7 +143,7 @@ class GeminiEmbedder:
 def _client() -> genai.Client:
     key = get_settings().gemini_api_key
     if key is None:
-        raise AiError("AI features are not configured. Set GEMINI_API_KEY in .env.")
+        raise AiError("AI features are not configured. Set GEMINI_API_KEY in .env.", "ai_not_configured")
     return genai.Client(api_key=key.get_secret_value(), http_options=types.HttpOptions(timeout=60_000))
 
 

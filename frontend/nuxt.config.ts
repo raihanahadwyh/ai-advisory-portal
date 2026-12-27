@@ -1,23 +1,24 @@
 export default defineNuxtConfig({
   compatibilityDate: '2026-12-01',
-  // The public landing page is rendered on the server. Every other page needs a login, so it is
-  // rendered in the browser: server rendering would add work without benefit.
+  // The landing page is rendered on the server, so visitors can read it at once. The other pages
+  // are applications: they are rendered in the browser.
   routeRules: {
     '/**': { ssr: false },
     '/': { ssr: true },
+    '/admin/documents': { redirect: '/documents' }, // its address before officers could use it
   },
   devtools: { enabled: false },
   telemetry: false,
-  css: ['@fontsource-variable/manrope/index.css', '@fontsource/instrument-serif/400-italic.css', '~/assets/tokens.css', '~/assets/main.css'],
+  css: ['@fontsource-variable/manrope/index.css', '~/assets/tokens.css', '~/assets/main.css'],
   runtimeConfig: {
     apiBase: 'http://127.0.0.1:8000', // server only; override with NUXT_API_BASE
   },
   app: {
     head: {
-      title: 'AI Advisory Portal',
-      htmlAttrs: { lang: 'en' },
-      meta: [{ name: 'theme-color', content: '#08080b' }],
+      htmlAttrs: { lang: 'ms', 'data-theme': 'light' },
       link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+      // Applies a stored choice before the first paint, so a dark page never flashes white.
+      script: [{ innerHTML: "for(const[n,a]of[['portal_theme','data-theme'],['portal_lang','lang']]){const v=document.cookie.match('(?:^|; )'+n+'=(\\w+)');if(v)document.documentElement.setAttribute(a,v[1])}", tagPosition: 'head' }],
     },
   },
 })

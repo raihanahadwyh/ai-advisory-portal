@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.ai.gemini import AiError
 from app.ai.workflow import Trace
 from app.core.config import get_settings
-from app.core.errors import AppError
+from app.core.errors import AppError, ai_failure
 from app.core.logging import request_id_var
 from app.core.privacy import mask_identifiers
 from app.core.security import AttemptLimiter
@@ -77,7 +77,7 @@ def logged_request(
         yield entry
     except AiError as exc:
         entry.answer = str(exc)
-        raise AppError(503, "ai_unavailable", str(exc)) from exc
+        raise ai_failure(exc.code) from exc
     finally:
         db.rollback()
         entry.answer = mask_identifiers(entry.answer)

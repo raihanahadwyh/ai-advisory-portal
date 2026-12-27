@@ -1,87 +1,85 @@
 <script setup lang="ts">
+import type { Failure } from '~/composables/errorMessage'
 import type { LogEntry, PortalDocument } from '~/types/api'
 
-useHead({ title: 'Overview | AI Advisory Portal' })
+const { t } = useLanguage()
+useHead({ title: () => t('nav.overview') })
 const { user } = useAuth()
+const { moment } = useDates()
+const failureText = useFailureText()
 const admin = computed(() => user.value?.role === 'admin')
-const active = ref('') // the task under the pointer
-const tasks = [
-  { to: '/questions', title: 'Ask a Question', text: 'Explore AI policy, official guidance and digital economy information through evidence-grounded AI conversations.', action: 'Start a conversation', shape: 'documents', count: 2600, turn: -0.5, tilt: 0.24 },
-  { to: '/recommendations', title: 'Find a Solution', text: 'Describe your requirements and discover AI technologies that align with your needs, priorities and constraints.', action: 'Explore solutions', shape: 'robot', count: 4200, turn: -0.3, tilt: 0.04 },
-] as const
+const officer = computed(() => user.value?.role !== 'public')
 const documents = ref<PortalDocument[]>()
 const log = ref<{ total: number; items: LogEntry[] }>()
-const error = ref('')
+const flagged = ref(0)
+const failure = ref<Failure>()
 
-const searchable = computed(() => documents.value?.filter((d) => d.status === 'indexed').length ?? 0)
-const failed = computed(() => documents.value?.filter((d) => d.status === 'failed').length ?? 0)
+const count = (...states: PortalDocument['status'][]) => documents.value?.filter((d) => states.includes(d.status)).length ?? 0
 
 async function load() {
-  error.value = ''
+  failure.value = undefined
   try {
-    [documents.value, log.value] = await Promise.all([
-      $fetch<PortalDocument[]>('/api/documents'),
-      $fetch<{ total: number; items: LogEntry[] }>('/api/logs', { query: { limit: 5, offset: 0 } }),
-    ])
+    if (officer.value) documents.value = await $fetch<PortalDocument[]>('/api/documents')
+    if (admin.value) {
+      const [latest, open] = await Promise.all([
+        $fetch<{ total: number; items: LogEntry[] }>('/api/logs', { query: { limit: 5 } }),
+        $fetch<{ total: number }>('/api/logs', { query: { limit: 1, review: 'open' } }),
+      ])
+      log.value = latest
+      flagged.value = open.total
+    }
   } catch (e) {
-    error.value = errorMessage(e)
+    failure.value = failureOf(e)
   }
 }
-onMounted(() => { if (admin.value) load() })
+onMounted(load)
 </script>
 
 <template>
-  <header class="welcome">
-    <div>
-      <p class="label">Your AI advisory workspace</p>
-      <h1>What would you like to <span class="serif">explore today?</span></h1>
-      <p class="muted">Ask about AI policy and guidance, or describe a challenge to discover suitable technology.</p>
-    </div>
-  </header>
+  <PageHeader :title="t('overview.title')" />
 
   <div class="tasks">
-    <NuxtLink v-for="task in tasks" :key="task.to" :to="task.to" class="task" @pointerenter="active = task.to" @pointerleave="active = ''" @focus="active = task.to" @blur="active = ''">
-      <ParticleFigure :shape="task.shape" :count="task.count" :turn="task.turn" :tilt="task.tilt" :active="active === task.to" />
-      <div>
-        <h2>{{ task.title }}</h2>
-        <p>{{ task.text }}</p>
-        <span class="go">{{ task.action }} <AppIcon name="arrow" :size="17" /></span>
-      </div>
-    </NuxtLink>
+    <NuxtLink to="/questions" class="panel task"><AppIcon name="question" :size="26" /><h2>{{ t('nav.ask') }}</h2><p>{{ t('overview.ask') }}</p></NuxtLink>
+    <NuxtLink v-if="officer" to="/documents#upload" class="panel task"><AppIcon name="upload" :size="26" /><h2>{{ t('overview.upload') }}</h2><p>{{ t('overview.upload.text') }}</p></NuxtLink>
+    <NuxtLink to="/recommendations" class="panel task"><AppIcon name="solution" :size="26" /><h2>{{ t('nav.find') }}</h2><p>{{ t('overview.find') }}</p></NuxtLink>
   </div>
 
-  <section v-if="admin" class="activity" aria-labelledby="activity-title">
-    <h2 id="activity-title">Portal activity</h2>
-    <div v-if="error" class="notice bad" role="alert">{{ error }} <button class="compact" @click="load">Try again</button></div>
-    <LoadingLine v-else-if="!documents || !log">Loading activity…</LoadingLine>
+  <section v-if="officer" aria-labelledby="activity-title">
+    <h2 id="activity-title">{{ t('overview.activity') }}</h2>
+    <div v-if="failure" class="notice bad" role="alert">{{ failureText(failure) }} <div><button class="compact" @click="load">{{ t('try.again') }}</button></div></div>
+    <LoadingLine v-else-if="!documents || (admin && !log)">{{ t('loading') }}</LoadingLine>
     <template v-else>
       <dl>
         <div>
-          <dt>Searchable documents</dt>
-          <dd>{{ searchable }} of {{ documents.length }}</dd>
+          <dt>{{ t('overview.searchable') }}</dt>
+          <dd class="number">{{ t('overview.of', { n: count('searchable'), total: documents.length }) }}</dd>
           <dd class="note">
-            <StatusBadge v-if="failed" tone="bad">{{ failed }} failed</StatusBadge>
-            <NuxtLink to="/admin/documents">Manage documents</NuxtLink>
+            <StatusBadge v-if="count('review')" tone="warn">{{ t('overview.waiting', { n: count('review') }) }}</StatusBadge>
+            <StatusBadge v-if="count('failed', 'rejected')" tone="bad">{{ t('overview.failed', { n: count('failed', 'rejected') }) }}</StatusBadge>
+            <NuxtLink to="/documents">{{ t('overview.open.documents') }}</NuxtLink>
           </dd>
         </div>
-        <div>
-          <dt>Requests logged</dt>
-          <dd>{{ log.total }}</dd>
-          <dd class="note"><NuxtLink to="/admin/logs">Open the query log</NuxtLink></dd>
+        <div v-if="log">
+          <dt>{{ t('overview.logged') }}</dt>
+          <dd class="number">{{ log.total }}</dd>
+          <dd class="note">
+            <StatusBadge v-if="flagged" tone="warn">{{ t('overview.flagged', { n: flagged }) }}</StatusBadge>
+            <NuxtLink to="/admin/logs">{{ t('overview.open.log') }}</NuxtLink>
+          </dd>
         </div>
       </dl>
 
-      <p v-if="!log.items.length" class="notice">No requests yet. The latest will appear here.</p>
-      <div v-else class="table">
+      <p v-if="log && !log.items.length" class="empty">{{ t('overview.empty') }}</p>
+      <div v-else-if="log" class="table">
         <table>
-          <caption class="sr">Latest requests</caption>
-          <thead><tr><th>Latest requests</th><th>User</th><th>Time</th><th>Outcome</th></tr></thead>
+          <caption class="sr">{{ t('overview.latest') }}</caption>
+          <thead><tr><th>{{ t('overview.latest') }}</th><th>{{ t('log.kind') }}</th><th>{{ t('log.when') }}</th><th>{{ t('log.outcome') }}</th></tr></thead>
           <tbody>
             <tr v-for="e in log.items" :key="e.id">
               <td class="request">{{ e.question }}</td>
-              <td data-label="User">{{ e.user }}</td>
-              <td data-label="Time" class="number">{{ logTime(e.created_at) }}</td>
-              <td data-label="Outcome"><StatusBadge :tone="logStatus[e.status].tone">{{ logStatus[e.status].text }}</StatusBadge></td>
+              <td :data-label="t('log.kind')">{{ t(`log.kind.${e.kind}`) }}</td>
+              <td :data-label="t('log.when')" class="number">{{ moment(e.created_at) }}<br><AccountLabel :account="e.user" /></td>
+              <td :data-label="t('log.outcome')"><StatusBadge :tone="outcomeTone[e.status]">{{ t(`outcome.${e.status}`) }}</StatusBadge></td>
             </tr>
           </tbody>
         </table>
@@ -91,25 +89,17 @@ onMounted(() => { if (admin.value) load() })
 </template>
 
 <style scoped>
-.welcome { display: grid; gap: var(--s4); padding: var(--s5) 0 var(--s7); }
-.welcome > div { display: grid; gap: var(--s4); }
-.welcome h1 { max-width: 13em; font-size: clamp(2rem, 4.4vw, 3.3rem); line-height: 1.08; }
-.welcome .muted { max-width: 34rem; font-size: 1.05rem; }
-.tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--s5); }
-.task { display: grid; grid-template-rows: auto 1fr; overflow: hidden; color: var(--ink); text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); transition: border-color var(--calm), background var(--calm); }
-.task .figure { height: 270px; background: radial-gradient(60% 75% at 50% 55%, rgb(145 128 197 / .15), transparent), var(--page); border-bottom: 1px solid var(--line); }
-.task > div:last-child { display: grid; gap: var(--s3); align-content: start; padding: var(--s6); }
-.task h2 { font-size: 1.7rem; font-weight: 500; letter-spacing: -.03em; }
-.task p { max-width: 32rem; color: var(--ink-2); }
-.go { display: inline-flex; align-items: center; gap: var(--s2); margin-top: var(--s3); font-weight: 600; color: var(--accent); }
-.go svg { transition: transform var(--quick); }
-.task:hover { background: var(--raised); border-color: rgb(195 177 242 / .5); }
-.task:hover .go svg { transform: translateX(4px); }
-.activity { display: grid; gap: var(--s5); margin-top: var(--s8); }
-dl { display: flex; flex-wrap: wrap; gap: var(--s5) var(--s8); }
-dt { font-size: .9rem; color: var(--ink-3); }
-dd { font-size: 1.9rem; font-weight: 500; letter-spacing: -.03em; line-height: 1.35; font-variant-numeric: tabular-nums; }
-.note { display: flex; align-items: center; gap: var(--s4); font-size: .9rem; letter-spacing: 0; }
-.request { max-width: 32rem; overflow-wrap: anywhere; }
-@media (max-width: 40rem) { .welcome { padding: var(--s3) 0 var(--s6); } .task .figure { height: 210px; } .task > div:last-child { padding: var(--s5); } }
+.tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--s4); }
+.task { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--s1) var(--s3); color: var(--ink); text-decoration: none; transition: border-color var(--quick); }
+.task svg { color: var(--accent); }
+.task h2 { font-size: 1.1rem; text-decoration: underline; text-decoration-color: var(--line-control); text-underline-offset: .25em; }
+.task p { grid-column: 1 / -1; font-size: .95rem; color: var(--ink-2); }
+.task:hover { color: var(--ink); border-color: var(--accent); }
+.task:hover h2 { text-decoration-color: currentColor; }
+section { display: grid; gap: var(--s4); margin-top: var(--s6); }
+dl { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s8); }
+dt { font-size: .95rem; color: var(--ink-2); }
+dd { font-size: 1.5rem; font-weight: 700; line-height: 1.4; }
+.note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); font-size: .95rem; font-weight: 400; }
+.request { max-width: 34rem; overflow-wrap: anywhere; }
 </style>

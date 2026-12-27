@@ -1,12 +1,21 @@
-export type Role = 'admin' | 'public'
+// Written by hand to match backend/app/schemas/api.py. Change both together.
+export type Role = 'admin' | 'officer' | 'public'
+export interface User { email: string; role: Role }
 
-export interface User {
-  email: string
-  role: Role
+export interface ServiceInfo {
+  contact_email: string | null
+  contact_phone: string | null
+  log_retention_days: number
+  max_upload_mb: number
+  max_pages: number
+  products: number
+  categories: Record<string, number>
+  catalogue_loaded_on: string
+  purposes: { key: string; ms: string; en: string }[]
 }
 
-export type DocumentStatus = 'uploaded' | 'processing' | 'extracted' | 'indexing' | 'indexed' | 'failed'
-
+export type DocumentStatus = 'quarantined' | 'rejected' | 'review' | 'sanitising' | 'ready' | 'processing' | 'searchable' | 'failed'
+export type Classification = 'terbuka' | 'terhad'
 export interface PortalDocument {
   id: number
   name: string
@@ -14,55 +23,77 @@ export interface PortalDocument {
   size_bytes: number
   page_count: number
   status: DocumentStatus
+  stage: string | null
+  error_code: string | null
   error: string | null
   warning: string | null
+  classification: Classification
+  issuer: string | null
+  version: string | null
+  superseded_at: string | null
   created_at: string
+  approved_at: string | null
+  uploaded_by: string
   pages_by_method: Partial<Record<'text' | 'ocr' | 'empty', number>>
+  unread_pages: number[]
+  excluded_pages: number[]
   chunks_indexed: number
   chunks_total: number
 }
+export interface Finding { page: number | null; place: string; kind: string; ocr: boolean; excerpt: string }
+export interface AuditEvent { created_at: string; actor: string; event: string; outcome: string; details: Record<string, unknown> }
 
+export interface DocumentRef { id: number; name: string; issuer: string | null; version: string | null; restricted: boolean }
 export interface Citation {
   number: number
+  document_id: number
   document: string
+  issuer: string | null
+  version: string | null
   pdf_page: number
   printed_page: number | null
-  excerpt: string
+  passages: { text: string; highlights: [number, number][] }[]
 }
-
 export interface Answer {
+  reference: string
   status: 'answered' | 'not_found' | 'refused'
   language: 'ms' | 'en'
   message: string | null
+  intro: string | null
   statements: { text: string; citations: number[] }[]
   citations: Citation[]
+  not_covered: string[]
+  searched: DocumentRef[]
+  separate: DocumentRef[]
+  verified: boolean
 }
 
-export interface LogEntry {
-  id: number
-  created_at: string
-  request_id: string | null
-  kind: string
-  user: string
-  question: string
-  answer: string
-  sources: (Omit<Citation, 'excerpt'> | { product: string; name: string; match: 'exact' | 'partial' })[]
-  language: string | null
-  status: 'answered' | 'not_found' | 'recommended' | 'clarifying' | 'no_match' | 'refused' | 'error'
-  model: string | null
-  latency_ms: number
+export type MatchClass = 'exact' | 'partial' | 'alternative' | 'excluded'
+export type CheckResult = 'met' | 'not_met' | 'unknown'
+export interface Needs {
+  tags: string[]
+  any_purpose: boolean
+  setting: 'indoor' | 'outdoor' | null
+  min_payload_kg: number | null
+  min_runtime_hours: number | null
+  lift_required: boolean | null
+  languages: string[]
+  max_budget_rm: number | null
+  max_lead_time_weeks: number | null
+  preferences: string[]
+  unsupported: string[]
+  assumed: string[]
 }
-
 export interface Product {
   id: string
   name: string
   category: string
+  match: MatchClass
+  headline: string
   reason: string
-  met: string[]
+  criteria: { label: string; result: CheckResult; detail: string; preferred: boolean }[]
   price: string
   lead_time_weeks: number
-  unmet: string[]
-  unmet_preferences: string[]
   use_case: string
   setting: string
   payload_kg: number
@@ -70,13 +101,36 @@ export interface Product {
   lift: boolean
   languages: string[]
 }
-
+export interface Requirement { key: string; tags: string[]; label: string; state: 'stated' | 'preferred' | 'assumed'; basis: string | null }
 export interface Recommendation {
+  reference: string
   status: 'recommended' | 'clarifying' | 'no_match' | 'refused'
+  outcome: string
   language: 'ms' | 'en'
   message: string | null
-  clarification_id: number | null
-  understood: string[]
-  exact: Product[]
-  partial: Product[]
+  request: string | null
+  requirements: Requirement[]
+  needs: Needs | null
+  products: Product[]
+  considered: { id: string; name: string; category: string; reason: string }[]
+  explanation: { kind: string; text: string }[]
+  relaxed: Needs | null
+  not_checked: string[]
+  quick_replies: { key: string; label: string }[]
+}
+
+type LogSource = { document: string; version?: string | null; pdf_page: number; printed_page: number | null } | { product: string; name: string; match: string }
+export interface LogEntry {
+  id: number
+  created_at: string
+  kind: 'question' | 'recommendation'
+  user: string
+  question: string
+  answer: string
+  sources: LogSource[]
+  language: 'ms' | 'en' | null
+  status: 'answered' | 'not_found' | 'recommended' | 'clarifying' | 'no_match' | 'refused' | 'error'
+  latency_ms: number
+  helpful: boolean | null
+  review: 'open' | 'resolved' | null
 }

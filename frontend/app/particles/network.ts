@@ -1,5 +1,5 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, LineSegments, PerspectiveCamera, Points, Scene, ShaderMaterial, Vector3, Vector4, WebGLRenderer } from 'three'
-import { configFor, PALETTE, QUALITY, SLOW_FRAME } from './config'
+import { AdditiveBlending, NormalBlending, BufferAttribute, BufferGeometry, LineSegments, PerspectiveCamera, Points, Scene, ShaderMaterial, Vector3, Vector4, WebGLRenderer } from 'three'
+import { configFor, PALETTES, QUALITY, SLOW_FRAME } from './config'
 import { createField } from './field'
 import type { Field } from './field'
 import { lineFragment, lineVertex, pointFragment, pointVertex } from './shaders'
@@ -19,13 +19,14 @@ const ROBOT_TOP = 2.72 // its height above its own centre
 const WINDOW = { frames: 45, time: 1000 } // speed is judged after this many frames or milliseconds
 
 /** Draws the particles inside `host`, keeping them faint behind `text`. Returns null when WebGL is unavailable. */
-export function createNetwork(host: HTMLElement, text: HTMLElement, onState: (state: NetworkState, quality: number, stage: Stage) => void): Network | null {
+export function createNetwork(host: HTMLElement, text: HTMLElement, theme: keyof typeof PALETTES, onState: (state: NetworkState, quality: number, stage: Stage) => void): Network | null {
   const canvas = document.createElement('canvas')
   // Asking for the context first lets us fall back quietly; Three.js would log an error.
   const context = canvas.getContext('webgl2', { alpha: true, antialias: false, powerPreference: 'low-power' })
   if (!context) return null
 
   const config = configFor(host.clientWidth)
+  const palette = PALETTES[theme]
   const field = createField(config)
   const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: false })
   renderer.setClearColor(0x000000, 0)
@@ -42,13 +43,13 @@ export function createNetwork(host: HTMLElement, text: HTMLElement, onState: (st
     uTurn: { value: 0 },
     uPointer: { value: new Vector3(0, 0, 0) },
     uQuiet: { value: new Vector4(0, 0, 1, 1) },
-    uWhite: { value: colour(PALETTE.white) },
-    uLavender: { value: colour(PALETTE.lavender) },
+    uWhite: { value: colour(palette.main) },
+    uLavender: { value: colour(palette.highlight) },
   }
   const scale = { value: 1 }
   const links = { value: 0 }
-  const points = new Points(pointGeometry(field), material(pointVertex, pointFragment, { ...shared, uScale: scale, uPurple: { value: colour(PALETTE.purple) } }))
-  const lines = new LineSegments(lineGeometry(field), material(lineVertex, lineFragment, { ...shared, uLinks: links, uReach: { value: config.connectionDistance }, uOpacity: { value: config.connectionOpacity } }))
+  const points = new Points(pointGeometry(field), material(theme, pointVertex, pointFragment, { ...shared, uScale: scale, uPurple: { value: colour(palette.second) } }))
+  const lines = new LineSegments(lineGeometry(field), material(theme, lineVertex, lineFragment, { ...shared, uLinks: links, uReach: { value: config.connectionDistance }, uOpacity: { value: config.connectionOpacity } }))
   points.frustumCulled = lines.frustumCulled = false // the shader moves them, so Three.js cannot judge
   scene.add(lines, points)
   host.append(canvas)
@@ -281,8 +282,8 @@ function lineGeometry(field: Field) {
   return geometry
 }
 
-function material(vertexShader: string, fragmentShader: string, uniforms: ShaderMaterial['uniforms']) {
-  return new ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending })
+function material(theme: keyof typeof PALETTES, vertexShader: string, fragmentShader: string, uniforms: ShaderMaterial['uniforms']) {
+  return new ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, depthTest: false, blending: theme === 'dark' ? AdditiveBlending : NormalBlending })
 }
 
 /** The shaders write screen colours directly, so the hex value is used as it is. */

@@ -1,16 +1,18 @@
 <script setup lang="ts">
-defineProps<{ title: string; description?: string; label?: string }>()
+defineProps<{ title: string; description?: string }>()
 </script>
 
 <template>
   <header class="page-header">
-    <p v-if="label" class="label">{{ label }}</p>
-    <h1>{{ title }}</h1>
-    <p v-if="description" class="muted">{{ description }}</p>
+    <div>
+      <h1>{{ title }}</h1>
+      <p v-if="description" class="muted">{{ description }}</p>
+    </div>
+    <slot />
   </header>
 </template>
 
 <style scoped>
-.page-header { display: grid; gap: var(--s3); margin-bottom: var(--s6); }
-.page-header p:last-child { max-width: 44rem; }
+.page-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--s3) var(--s5); margin-bottom: var(--s5); }
+.page-header > div:first-child { display: grid; gap: var(--s1); max-width: 48rem; }
 </style>

@@ -1,20 +1,28 @@
 <script setup lang="ts">
-definePageMeta({ layout: false })
-useHead({ title: 'Log in | AI Advisory Portal' })
+import type { Failure } from '~/composables/errorMessage'
+
+definePageMeta({ layout: 'public' })
+const { t } = useLanguage()
+useHead({ title: () => t('login.title') })
 const { login } = useAuth()
+const failureText = useFailureText()
+const route = useRoute()
 const email = ref('')
 const password = ref('')
-const error = ref('')
+const visible = ref(false)
+const failure = ref<Failure>()
 const busy = ref(false)
 
 async function submit() {
   busy.value = true
-  error.value = ''
+  failure.value = undefined
   try {
     await login(email.value, password.value)
-    await navigateTo('/overview')
+    // Only a path inside this portal, never an address from outside.
+    const next = String(route.query.next ?? '')
+    await navigateTo(/^\/[a-z]/.test(next) ? next : '/overview')
   } catch (e) {
-    error.value = errorMessage(e)
+    failure.value = failureOf(e)
   } finally {
     busy.value = false
   }
@@ -22,43 +30,33 @@ async function submit() {
 </script>
 
 <template>
-  <div class="split">
-    <aside>
-      <NuxtLink to="/" class="brand" aria-label="AI Advisory Portal, home"><BrandLogo /></NuxtLink>
-      <ParticleFigure shape="robot" :count="6500" :turn="-0.35" :tilt="0.03" />
-      <p class="line">Navigate AI with <span class="serif">clarity and confidence.</span></p>
-      <p class="agency">Agensi Teknologi Awam</p>
-    </aside>
-    <main>
-      <form @submit.prevent="submit">
-        <div><h1>Log in</h1><p class="muted">Continue to your AI advisory workspace.</p></div>
-        <label>Email <input v-model="email" type="email" autocomplete="username" required :aria-invalid="!!error" :aria-describedby="error ? 'login-error' : undefined"></label>
-        <label>Password <input v-model="password" type="password" autocomplete="current-password" required :aria-invalid="!!error" :aria-describedby="error ? 'login-error' : undefined"></label>
-        <p v-if="error" id="login-error" class="notice bad" role="alert">{{ error }}</p>
-        <button class="primary" :disabled="busy">{{ busy ? 'Logging in…' : 'Log in' }}</button>
-        <NuxtLink to="/" class="back">Back to the home page</NuxtLink>
-      </form>
-    </main>
-  </div>
+  <form class="panel" @submit.prevent="submit">
+    <div><h1>{{ t('login.title') }}</h1><p class="muted">{{ t('login.text') }}</p></div>
+    <label>{{ t('login.email') }} <input v-model="email" type="email" autocomplete="username" required :aria-invalid="!!failure" :aria-describedby="failure ? 'login-error' : undefined"></label>
+    <div>
+      <label for="password">{{ t('login.password') }}</label>
+      <div class="secret">
+        <input id="password" v-model="password" :type="visible ? 'text' : 'password'" autocomplete="current-password" required :aria-invalid="!!failure" :aria-describedby="failure ? 'login-error' : undefined">
+        <button type="button" class="compact" :aria-pressed="visible" @click="visible = !visible">{{ t(visible ? 'login.hide' : 'login.show') }}</button>
+      </div>
+    </div>
+    <p v-if="failure" id="login-error" class="notice bad" role="alert">{{ failureText(failure) }}</p>
+    <button class="primary" :disabled="busy">{{ t(busy ? 'login.busy' : 'login.go') }}</button>
+    <details>
+      <summary>{{ t('login.help') }}</summary>
+      <p>{{ t('login.help.text') }} <NuxtLink to="/contact">{{ t('footer.contact') }}</NuxtLink></p>
+    </details>
+  </form>
 </template>
 
 <style scoped>
-.split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); min-height: 100dvh; }
-aside { position: relative; display: grid; grid-template-rows: auto 1fr auto auto; gap: var(--s4); padding: var(--s6) var(--s7); overflow: hidden; border-right: 1px solid var(--line); }
-.brand { width: fit-content; text-decoration: none; }
-.figure { height: 100%; min-height: 300px; }
-.line { max-width: 12em; font-size: clamp(1.8rem, 3.2vw, 2.9rem); font-weight: 500; line-height: 1.1; letter-spacing: -.03em; }
-.line .serif { display: block; font-size: 1.12em; color: var(--accent); }
-.agency { font-size: var(--text-small); color: var(--ink-3); }
-main { display: grid; place-items: center; padding: var(--s6) var(--s5); background: var(--surface); }
-form { display: grid; gap: var(--s5); width: 100%; max-width: 23rem; }
-form > div { display: grid; gap: var(--s2); }
-.primary { min-height: 48px; }
-.back { justify-self: start; font-size: .92rem; }
-@media (max-width: 52rem) {
-  .split { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  aside { grid-template-rows: auto; padding: 18px var(--s4); border: 0; border-bottom: 1px solid var(--line); }
-  aside .figure, .line, .agency { display: none; }
-  main { place-items: start center; padding: var(--s7) var(--s4); }
-}
+form { display: grid; gap: var(--s5); max-width: 30rem; margin: var(--s5) auto 0; padding: var(--s6); }
+form > div:first-child { display: grid; gap: var(--s2); }
+.secret { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); margin-top: 6px; }
+.secret input { margin: 0; }
+.secret button { min-height: 46px; }
+.primary { min-height: 50px; }
+summary { width: fit-content; min-height: 28px; font-weight: 650; color: var(--accent); cursor: pointer; }
+details p { margin-top: var(--s2); color: var(--ink-2); }
+@media (max-width: 40rem) { form { padding: var(--s5) var(--s4); margin-top: 0; } }
 </style>

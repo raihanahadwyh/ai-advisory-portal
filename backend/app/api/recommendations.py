@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 
 from app.ai.gemini import AiError, Llm, get_llm
 from app.api.deps import AnyCaller, Db
-from app.core.errors import AppError
+from app.core.errors import ai_failure
 from app.schemas.api import RecommendationIn, RecommendationOut, RequirementsIn
 from app.services.recommendations import recalculate, recommend
 
@@ -15,7 +15,7 @@ def language_model() -> Llm:
     try:
         return get_llm()
     except AiError as exc:
-        raise AppError(503, "ai_unavailable", str(exc)) from exc
+        raise ai_failure(exc.code) from exc
 
 
 @router.post("")

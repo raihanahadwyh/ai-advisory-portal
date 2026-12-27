@@ -1,42 +1,82 @@
-/* Every shared design value. One dark theme for the public site and the workspace. */
+/* Every shared design value. Light is the default; dark changes colours only, never layout. */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   --font: 'Manrope Variable', system-ui, sans-serif;
-  --serif: 'Instrument Serif', Georgia, serif; /* large text only */
-  --text-display: clamp(2.5rem, 6.4vw, 5.25rem);
-  --text-page: clamp(1.7rem, 3vw, 2.35rem);
-  --text-section: 1.3rem;
+  --text-display: clamp(2.1rem, 4.2vw, 3.3rem);
+  --text-page: clamp(1.6rem, 2.6vw, 2rem);
+  --text-section: 1.35rem;
   --text-card: 1.1rem;
-  --text-body: .975rem;
-  --text-small: .85rem;
-  --text-label: .72rem;
+  --text-body: 1rem;
+  --text-small: .9rem;
+  --text-label: .875rem;
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px; --s9: 96px;
-  --radius-panel: 6px;
-  --radius-control: 10px;
+  --radius-panel: 8px;
+  --radius-control: 6px;
   --radius-pill: 999px;
-  --control-height: 42px;
-  --sidebar: 248px;
-  --topbar: 60px; /* small screens */
+  --control-height: 44px;
+  --sidebar: 252px;
+  --topbar: 64px;
   --width: 74rem;
-  --shadow-raised: 0 24px 64px rgb(0 0 0 / .55);
-  --quick: 180ms ease-out;
-  --calm: 280ms cubic-bezier(.2, .7, .2, 1);
+  --quick: 160ms ease-out;
+  --calm: 240ms cubic-bezier(.2, .7, .2, 1);
 
-  --page: #08080b;
+  --page: #f7f7fa;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --sunken: #efeef4;
+  --hover: #ebe9f3;
+  --line: #dcdae5;
+  --line-control: #7f7a90; /* at least 3:1, so the edge of a field is visible */
+  --ink: #1c1a27;
+  --ink-2: #4a4658;
+  --ink-3: #625d72;
+  --disabled: #6f6a7f;
+  --accent: #4b3b91;
+  --accent-strong: #3a2c78;
+  --on-accent: #ffffff;
+  --accent-soft: #eeebf8;
+  --mark: #fff1b8; /* the words that support an answer */
+  --good: #17633f;
+  --good-soft: #e6f3ec;
+  --warn: #7a4d00;
+  --warn-soft: #fdf3dc;
+  --bad: #a22a31;
+  --bad-soft: #fcebec;
+  --shadow: 0 1px 2px rgb(28 26 39 / .06);
+  --shadow-raised: 0 18px 48px rgb(28 26 39 / .2);
+  --veil: rgb(28 26 39 / .5);
+  /* The particle animation */
+  --particle: #2d2748;
+  --particle-accent: #6a55b8;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #0c0b10;
   --surface: #17161d;
   --raised: #201e28;
+  --sunken: #100f15;
   --hover: #292633;
   --line: #302d39;
-  --line-control: #6e697d; /* 3:1 against the surface, so the edge of a field is visible */
+  --line-control: #767188;
   --ink: #f5f3f8;
-  --ink-2: #b7b3c2;
-  --ink-3: #8f8b9b; /* small, minor text. #777480 is slightly too dark to read at this size */
-  --disabled: #777480;
+  --ink-2: #c0bccb;
+  --ink-3: #9f9bad;
+  --disabled: #8a8699;
   --accent: #c3b1f2;
-  --accent-2: #9180c5;
-  --glow: rgb(195 177 242 / .18);
-  --good: #c3b1f2;
-  --warn: #e3c58f;
-  --bad: #f0a3a8;
+  --accent-strong: #d8cbf8;
+  --on-accent: #17131f;
+  --accent-soft: #262136;
+  --mark: #5a4a1c;
+  --good: #93d6b3;
+  --good-soft: #15291f;
+  --warn: #e8c78e;
+  --warn-soft: #2d2415;
+  --bad: #f3a9ae;
+  --bad-soft: #321a1d;
+  --shadow: none;
+  --shadow-raised: 0 24px 64px rgb(0 0 0 / .55);
+  --veil: rgb(8 8 11 / .74);
+  --particle: #f5f3f8;
+  --particle-accent: #c3b1f2;
 }

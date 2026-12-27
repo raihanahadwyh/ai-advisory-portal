@@ -30,7 +30,7 @@ export function useAuth() {
     await $fetch('/api/auth/logout', { method: 'POST' })
     user.value = null
     forget()
-    await navigateTo('/login')
+    await navigateTo('/')
   }
 
   return { user, check, login, logout }
