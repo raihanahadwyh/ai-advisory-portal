@@ -434,15 +434,15 @@ def test_person_can_reject(admin, db):
     assert admin.post(f"{URL}/{document['id']}/review", json={"decision": "approve"}).status_code == 409
 
 
-def test_officer_can_upload_but_cannot_approve(client, admin, db):
-    officer = sign_in(client, "OFFICER")
-    document = upload(officer, make_pdf([BODY, ATTACK]), classification="terhad")
+def test_checking_again_is_no_way_round_the_review(client, admin, db):
+    document = waits_for_review(admin, db, make_pdf([BODY, ATTACK]))
     path = f"{URL}/{document['id']}"
-    assert officer.post(f"{path}/review", json={"decision": "approve"}).status_code == 403
-    assert officer.get(f"{path}/findings").status_code == 403
-    officer.post(f"{path}/process", json={"scope": "inspect"})  # checking again is no way round the review
-    assert only(officer)["status"] == "review"
-    assert officer.post(f"{path}/process", json={"scope": "continue"}).status_code == 409
+    admin.post(f"{path}/process", json={"scope": "inspect"})
+    assert only(admin)["status"] == "review"
+    assert admin.post(f"{path}/process", json={"scope": "continue"}).status_code == 409
+    public = sign_in(client, "PUBLIC")
+    assert public.post(f"{path}/review", json={"decision": "approve"}).status_code == 403
+    assert public.get(f"{path}/findings").status_code == 403
 
 
 def test_order_that_slipped_through_is_held_back_before_the_model(admin, db):

@@ -12,7 +12,7 @@ from app.ai.workflow import Trace
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.privacy import mask_identifiers
-from app.database.models import ProductRecord, QueryLog
+from app.database.models import ProductRecord, QueryLog, User
 from app.schemas.api import (
     ConsideredOut,
     CriterionOut,
@@ -22,7 +22,6 @@ from app.schemas.api import (
     RecommendationOut,
     RequirementOut,
 )
-from app.services.callers import Caller
 from app.services.query_log import check_rate, check_recalculation_rate, logged_request, own_entry
 
 
@@ -45,31 +44,31 @@ def run_workflow(db: Session, llm: Llm, request: str, already_asked: bool, trace
 
 
 def recommend(
-    db: Session, llm: Llm, caller: Caller, need: str, clarification_of: str | None = None, category: str | None = None
+    db: Session, llm: Llm, user: User, need: str, clarification_of: str | None = None, category: str | None = None
 ) -> RecommendationOut:
-    parent = own_entry(db, caller, clarification_of) if clarification_of else None
+    parent = own_entry(db, user, clarification_of) if clarification_of else None
     if parent is not None and parent.status != "clarifying":
         raise AppError(404, "not_found", "That request can no longer be continued. Please start again.")
     if category is not None and (parent is None or category not in texts.CATEGORIES):
         raise AppError(422, "invalid_request", "Choose one of the suggested replies.")
-    check_rate(db, caller)
+    check_rate(user)
     need = mask_identifiers(need.strip())
     request = f"{parent.question}\n{need}" if parent else need
     trace = Trace()
     if category is None:
-        return _answer(db, llm, caller, need, request, trace, parent, None)
+        return _answer(db, llm, user, need, request, trace, parent, None)
     # A quick reply names known purposes, so nothing has to be interpreted again.
     needs = Needs.model_validate(parent.details["needs"])
     needs.tags = list(texts.CATEGORIES[category][1])
     needs.any_purpose = len(needs.tags) > 1
     preset = {"needs": needs, "language": parent.language, "basis": parent.details.get("basis", {})}
-    return _answer(db, llm, caller, need, request, trace, parent, preset)
+    return _answer(db, llm, user, need, request, trace, parent, preset)
 
 
-def recalculate(db: Session, caller: Caller, reference: str, needs: Needs) -> RecommendationOut:
+def recalculate(db: Session, user: User, reference: str, needs: Needs) -> RecommendationOut:
     """Apply the user's corrections. Rules only: no AI call, so the result is immediate and repeatable."""
-    check_recalculation_rate(caller)
-    parent = own_entry(db, caller, reference)
+    check_recalculation_rate(user)
+    parent = own_entry(db, user, reference)
     if parent.kind != "recommendation" or "needs" not in parent.details:
         raise AppError(404, "not_found", "That request can no longer be continued. Please start again.")
     if not needs.tags:
@@ -84,16 +83,16 @@ def recalculate(db: Session, caller: Caller, reference: str, needs: Needs) -> Re
         "use_model": False,
     }  # fmt: skip
     request = parent.details.get("request", parent.question)
-    return _answer(db, None, caller, request, request, Trace(), parent, preset)
+    return _answer(db, None, user, request, request, Trace(), parent, preset)
 
 
 def _answer(
-    db: Session, llm: Llm | None, caller: Caller, need: str, request: str, trace: Trace, parent: QueryLog | None,
+    db: Session, llm: Llm | None, user: User, need: str, request: str, trace: Trace, parent: QueryLog | None,
     preset: dict | None,
 ) -> RecommendationOut:  # fmt: skip
     parent_id = parent.id if parent else None
     version = {"prompt_version": f"recommend-{texts.VERSION}"}
-    with logged_request(db, "recommendation", caller, need, llm.name if llm else None, trace, version) as entry:
+    with logged_request(db, "recommendation", user, need, llm.name if llm else None, trace, version) as entry:
         entry.parent_id = parent_id
         if preset is None:
             state = run_workflow(db, llm, request, parent is not None, trace)

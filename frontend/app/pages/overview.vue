@@ -8,7 +8,6 @@ const { user } = useAuth()
 const { moment } = useDates()
 const failureText = useFailureText()
 const admin = computed(() => user.value?.role === 'admin')
-const officer = computed(() => user.value?.role !== 'public')
 const documents = ref<PortalDocument[]>()
 const log = ref<{ total: number; items: LogEntry[] }>()
 const flagged = ref(0)
@@ -19,8 +18,8 @@ const count = (...states: PortalDocument['status'][]) => documents.value?.filter
 async function load() {
   failure.value = undefined
   try {
-    if (officer.value) documents.value = await $fetch<PortalDocument[]>('/api/documents')
     if (admin.value) {
+      documents.value = await $fetch<PortalDocument[]>('/api/documents')
       const [latest, open] = await Promise.all([
         $fetch<{ total: number; items: LogEntry[] }>('/api/logs', { query: { limit: 5 } }),
         $fetch<{ total: number }>('/api/logs', { query: { limit: 1, review: 'open' } }),
@@ -40,14 +39,14 @@ onMounted(load)
 
   <div class="tasks">
     <NuxtLink to="/questions" class="panel task"><AppIcon name="question" :size="26" /><h2>{{ t('nav.ask') }}</h2><p>{{ t('overview.ask') }}</p></NuxtLink>
-    <NuxtLink v-if="officer" to="/documents#upload" class="panel task"><AppIcon name="upload" :size="26" /><h2>{{ t('overview.upload') }}</h2><p>{{ t('overview.upload.text') }}</p></NuxtLink>
+    <NuxtLink v-if="admin" to="/documents#upload" class="panel task"><AppIcon name="upload" :size="26" /><h2>{{ t('overview.upload') }}</h2><p>{{ t('overview.upload.text') }}</p></NuxtLink>
     <NuxtLink to="/recommendations" class="panel task"><AppIcon name="solution" :size="26" /><h2>{{ t('nav.find') }}</h2><p>{{ t('overview.find') }}</p></NuxtLink>
   </div>
 
-  <section v-if="officer" aria-labelledby="activity-title">
+  <section v-if="admin" aria-labelledby="activity-title">
     <h2 id="activity-title">{{ t('overview.activity') }}</h2>
     <div v-if="failure" class="notice bad" role="alert">{{ failureText(failure) }} <div><button class="compact" @click="load">{{ t('try.again') }}</button></div></div>
-    <LoadingLine v-else-if="!documents || (admin && !log)">{{ t('loading') }}</LoadingLine>
+    <LoadingLine v-else-if="!documents || !log">{{ t('loading') }}</LoadingLine>
     <template v-else>
       <dl>
         <div>
@@ -59,7 +58,7 @@ onMounted(load)
             <NuxtLink to="/documents">{{ t('overview.open.documents') }}</NuxtLink>
           </dd>
         </div>
-        <div v-if="log">
+        <div>
           <dt>{{ t('overview.logged') }}</dt>
           <dd class="number">{{ log.total }}</dd>
           <dd class="note">
@@ -69,8 +68,8 @@ onMounted(load)
         </div>
       </dl>
 
-      <p v-if="log && !log.items.length" class="empty">{{ t('overview.empty') }}</p>
-      <div v-else-if="log" class="table">
+      <p v-if="!log.items.length" class="empty">{{ t('overview.empty') }}</p>
+      <div v-else class="table">
         <table>
           <caption class="sr">{{ t('overview.latest') }}</caption>
           <thead><tr><th>{{ t('overview.latest') }}</th><th>{{ t('log.kind') }}</th><th>{{ t('log.when') }}</th><th>{{ t('log.outcome') }}</th></tr></thead>

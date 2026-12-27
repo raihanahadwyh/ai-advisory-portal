@@ -1,5 +1,5 @@
 // Written by hand to match backend/app/schemas/api.py. Change both together.
-export type Role = 'admin' | 'officer' | 'public'
+export type Role = 'admin' | 'public'
 export interface User { email: string; role: Role }
 
 export interface ServiceInfo {

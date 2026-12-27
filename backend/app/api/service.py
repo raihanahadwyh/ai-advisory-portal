@@ -6,7 +6,7 @@ from collections import Counter
 from fastapi import APIRouter
 
 from app.ai.recommender.texts import TAG_NAMES
-from app.api.deps import AnyCaller, Db
+from app.api.deps import CurrentUser, Db
 from app.core.config import get_settings
 from app.schemas.api import FeedbackIn, PurposeOut, ServiceOut
 from app.services.query_log import give_feedback
@@ -34,5 +34,5 @@ def about(db: Db) -> ServiceOut:
 
 
 @router.post("/feedback", status_code=204)
-def feedback(body: FeedbackIn, db: Db, caller: AnyCaller) -> None:
-    give_feedback(db, caller, body.reference, body.helpful)
+def feedback(body: FeedbackIn, db: Db, user: CurrentUser) -> None:
+    give_feedback(db, user, body.reference, body.helpful)

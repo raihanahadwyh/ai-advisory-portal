@@ -1,8 +1,8 @@
 """Document management.
 
-Officers upload documents and see their state. Only administrators decide: review, access, removal.
-Every route here needs a role. The list of documents to search, and the files, are open to every
-signed-in account but follow the document's classification.
+Only administrators manage documents. Two routes are for both roles, because everyone must be able to
+choose documents and check a citation: the list of searchable documents, and the file itself. Both
+follow the document's classification.
 """
 
 from typing import Annotated
@@ -11,9 +11,17 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
-from app.api.deps import AdminUser, CurrentUser, Db, OfficerUser, SignedInCaller, require_admin
+from app.api.deps import AdminUser, CurrentUser, Db, require_admin
 from app.core.errors import AppError
-from app.database.models import AuditEvent, Classification, Document, DocumentPage, ExtractionMethod, User
+from app.database.models import (
+    ALLOWED_CLASSIFICATIONS,
+    AuditEvent,
+    Classification,
+    Document,
+    DocumentPage,
+    ExtractionMethod,
+    User,
+)
 from app.schemas.api import (
     AuditOut,
     BlankPagesIn,
@@ -52,7 +60,7 @@ def _out(db: Db, documents: list[Document]) -> list[DocumentOut]:
 @router.post("", status_code=202)
 def upload(
     db: Db,
-    user: OfficerUser,
+    user: AdminUser,
     background: BackgroundTasks,
     file: Annotated[UploadFile, File()],
     name: Annotated[str | None, Form(max_length=200)] = None,
@@ -66,20 +74,21 @@ def upload(
 
 
 @router.get("")
-def list_all(db: Db, user: OfficerUser) -> list[DocumentOut]:
+def list_all(db: Db, user: AdminUser) -> list[DocumentOut]:
     return _out(db, list(db.scalars(select(Document).order_by(Document.created_at.desc(), Document.id.desc()))))
 
 
 @router.get("/searchable")
-def searchable(db: Db, caller: SignedInCaller) -> list[DocumentRef]:
+def searchable(db: Db, user: CurrentUser) -> list[DocumentRef]:
     """Only what this account may search."""
-    return [reference(d) for d in service.readable_documents(db, caller.classifications)]
+    return [reference(d) for d in service.readable_documents(db, ALLOWED_CLASSIFICATIONS[user.role])]
 
 
 @router.get("/{document_id}/file")
-def open_file(document_id: int, db: Db, user: CurrentUser, caller: SignedInCaller) -> FileResponse:
+def open_file(document_id: int, db: Db, user: CurrentUser) -> FileResponse:
     """The inspected PDF, for checking a citation. A forbidden document looks like a missing one."""
-    document = next((d for d in service.readable_documents(db, caller.classifications) if d.id == document_id), None)
+    allowed = service.readable_documents(db, ALLOWED_CLASSIFICATIONS[user.role])
+    document = next((d for d in allowed if d.id == document_id), None)
     if document is None or not (path := readable_path(document)).is_file():
         raise AppError(404, "not_found", "The document does not exist.")
     return FileResponse(
@@ -118,7 +127,7 @@ def history(document_id: int, db: Db) -> list[AuditOut]:
 
 @router.post("/{document_id}/process", status_code=202)
 def process_again(
-    document_id: int, db: Db, user: OfficerUser, background: BackgroundTasks, body: RestartIn | None = None
+    document_id: int, db: Db, user: AdminUser, background: BackgroundTasks, body: RestartIn | None = None
 ) -> DocumentOut:
     document = service.restart(db, document_id, user, (body or RestartIn()).scope)
     background.add_task(service.process_document, document_id)
@@ -133,7 +142,7 @@ def review(document_id: int, body: ReviewIn, db: Db, user: AdminUser, background
 
 
 @router.post("/{document_id}/blank-pages")
-def mark_blank(document_id: int, body: BlankPagesIn, db: Db, user: OfficerUser) -> DocumentOut:
+def mark_blank(document_id: int, body: BlankPagesIn, db: Db, user: AdminUser) -> DocumentOut:
     service.mark_blank(db, document_id, user, body.pages)
     return _out(db, [service.get_document(db, document_id)])[0]
 

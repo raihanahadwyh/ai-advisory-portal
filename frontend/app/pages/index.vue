@@ -21,11 +21,11 @@ const promises = ['home.about1', 'home.about2', 'home.about3', 'home.about4'] as
       <NuxtLink to="/recommendations" class="button primary">{{ t('nav.find') }}</NuxtLink>
     </section>
 
-    <section id="officers" class="officers" aria-labelledby="officers-title">
+    <section id="answers" class="answers" aria-labelledby="answers-title">
       <div>
-        <h2 id="officers-title">{{ t('home.officers') }}</h2>
-        <p class="lead">{{ t('home.officers.lead') }}</p>
-        <NuxtLink to="/login" class="button">{{ t('nav.login') }}</NuxtLink>
+        <h2 id="answers-title">{{ t('home.answers') }}</h2>
+        <p class="lead">{{ t('home.answers.lead') }}</p>
+        <NuxtLink to="/questions" class="button">{{ t('nav.ask') }}</NuxtLink>
       </div>
       <!-- Fixed text, checked against PDF page 8 of the guideline it names. Update it if the source changes. -->
       <figure class="panel">
@@ -56,12 +56,12 @@ li { counter-increment: step; display: grid; grid-template-columns: 2.2rem minma
 li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; font-weight: 750; color: var(--on-accent); background: var(--accent); border-radius: 50%; }
 li h3 { align-self: center; }
 li p, dd { color: var(--ink-2); }
-.officers { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: var(--s5) var(--s7); }
-.officers > div { display: grid; gap: var(--s4); justify-items: start; }
-.officers .panel { display: grid; gap: var(--s3); }
+.answers { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: var(--s5) var(--s7); }
+.answers > div { display: grid; gap: var(--s4); justify-items: start; }
+.answers .panel { display: grid; gap: var(--s3); }
 .source { display: flex; gap: var(--s2); padding-top: var(--s3); font-size: .95rem; color: var(--ink-2); border-top: 1px solid var(--line); }
 .source svg { flex: none; margin-top: 3px; color: var(--accent); }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--s5) var(--s7); }
 dt { margin-bottom: var(--s1); font-weight: 700; }
-@media (max-width: 56rem) { .home { gap: var(--s7); } .officers { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 56rem) { .home { gap: var(--s7); } .answers { grid-template-columns: minmax(0, 1fr); } }
 </style>

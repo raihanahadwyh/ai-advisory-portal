@@ -8,7 +8,7 @@ const toggleButton = useTemplateRef<HTMLButtonElement>('toggle')
 const links = computed(() => [
   { to: '/recommendations', text: t('nav.find') },
   { to: '/#how', text: t('nav.how') },
-  { to: '/#officers', text: t('nav.officers') },
+  { to: '/#answers', text: t('nav.answers') },
   { to: '/#about', text: t('nav.about') },
 ])
 watch(() => route.fullPath, () => (open.value = false))

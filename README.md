@@ -1,6 +1,6 @@
 # AI Advisory Portal
 
-A portal for a fictional Malaysian agency, Agensi Teknologi Awam (ATA). Anyone can describe a need and get honest matches from an 18-item catalogue, without logging in. Officers ask questions about official documents and see the page and words behind each answer. The interface is in Bahasa Melayu and English, light or dark.
+A portal for a fictional Malaysian agency, Agensi Teknologi Awam (ATA). After login, users ask questions about official documents and see the page and words behind each answer, or describe a need and get matches from an 18-item catalogue. Administrators manage the documents and read the query log. The interface is in Bahasa Melayu and English, light or dark.
 
 > **Status: in development.** Both features work and have been evaluated on small question sets. Results and limits are in the [implementation status](docs/architecture/implementation_status.md).
 
@@ -29,16 +29,15 @@ You need Docker with Compose, about 6 GB of memory for Docker (the malware scann
 
 1. Copy `.env.example` to `.env` and replace every `change-me`. `JWT_SECRET` needs at least 32 characters, and the two account passwords at least 10. Set `GEMINI_API_KEY`.
 2. Run `docker compose up --build`.
-3. Open http://localhost:3000 (or the `PORTAL_PORT` you set) . **Cari penyelesaian** (Find a solution) works at once, without login. For documents and questions, use **Log masuk pegawai** (Officer login) with an account from `.env`. The BM | EN switch is at the top.
+3. Open http://localhost:3000 (or the `PORTAL_PORT` you set) . Choose **Log masuk** (Log in) and use an account from `.env`. The BM | EN switch is at the top.
 
 ### Accounts
 
 | Account | Can do |
 |---|---|
 | Nobody logged in | Find a solution |
-| Public (`PUBLIC_EMAIL`) | Also ask questions of documents classified Terbuka (open) |
-| Officer (`OFFICER_EMAIL`, optional) | Also search Terhad (restricted) documents, and upload |
-| Admin (`ADMIN_EMAIL`) | Also review, classify, supersede and delete documents, and read the query log |
+| Public (`PUBLIC_EMAIL`) | Ask questions of documents classified Terbuka (open), and get recommendations |
+| Admin (`ADMIN_EMAIL`) | The same, plus upload, review, classify, supersede and delete documents, and read the query log |
 
 ### Malware scanner
 
@@ -102,7 +101,7 @@ docker compose exec backend python -m app.cli index
 
 The command waits for the malware scanner, then inspects and indexes each file. Indexing takes about 10 minutes, because it is paced to stay within the free per-minute limit. If it stops at a limit, run it again later and it continues.
 
-**Free-tier limits.** The defaults were chosen to fit figures reported for late 2026: 500 Flash-Lite requests and 1,000 embeddings a day. Indexing uses 583 embeddings. Each question uses three Flash-Lite requests (screen, answer, check) and one embedding. A need uses two, and changing its requirements uses none. Set `VERIFY_ANSWERS=false` to save the third request. Visitors share a limit of 200 AI requests a day. Check your own limits in Google AI Studio.
+**Free-tier limits.** The defaults were chosen to fit figures reported for late 2026: 500 Flash-Lite requests and 1,000 embeddings a day. Indexing uses 583 embeddings. Each question uses three Flash-Lite requests (screen, answer, check) and one embedding. A need uses two, and changing its requirements uses none. Set `VERIFY_ANSWERS=false` to save the third request. Check your own limits in Google AI Studio.
 
 ## Test
 

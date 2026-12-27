@@ -14,5 +14,6 @@
 | [0010](0010-dark-experience-and-conversations.md) | One dark theme, two conversations, a particle story | Replaced by 0014, except the animation |
 | [0011](0011-document-inspection-before-indexing.md) | Quarantine, scan, sanitise and review before indexing | Yes |
 | [0012](0012-honest-match-classes-and-editable-needs.md) | Match classes from checks; assumptions the user confirms | Yes |
-| [0013](0013-public-access-and-document-classification.md) | Public recommendations; access applied before retrieval | Yes |
+| [0013](0013-public-access-and-document-classification.md) | Public recommendations; access applied before retrieval | Partly; see 0015 |
 | [0014](0014-bilingual-light-first-public-service.md) | Bahasa Melayu first, light first, one set of tokens | Yes |
+| [0015](0015-two-roles-and-login-for-both-features.md) | Two roles, as in the brief; login for both features | Yes; replaces part of 0013 |

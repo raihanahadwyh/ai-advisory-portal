@@ -14,7 +14,6 @@ const state = ref<'loading' | 'running' | 'paused' | 'still' | 'unavailable'>('l
         <NuxtLink to="/recommendations" class="button primary">{{ t('nav.find') }} <AppIcon name="arrow" /></NuxtLink>
         <NuxtLink to="/login" class="button">{{ t('nav.login') }}</NuxtLink>
       </div>
-      <p class="muted">{{ t('home.free') }}</p>
     </div>
     <div class="scene">
       <ClientOnly><LandingParticleNetwork :key="theme" v-model:state="state" :paused="paused" /></ClientOnly>

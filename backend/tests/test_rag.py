@@ -147,7 +147,7 @@ def test_public_user_can_ask_but_not_read_logs(indexed):
     assert ask(public, FakeLlm(draft(answerable=False))).status_code == 200
     assert public.get("/api/logs").status_code == 403
     page = sign_in(public, "ADMIN").get("/api/logs").json()
-    assert page["total"] == 1 and page["items"][0]["user"].startswith("public-")
+    assert page["total"] == 1 and page["items"][0]["user"] == "user@test.example"
 
 
 def test_signed_out_users_are_refused(client):

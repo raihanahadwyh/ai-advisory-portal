@@ -9,7 +9,7 @@ from app.ai.recommender.graph import Reasons, Understanding, interpret
 from app.ai.recommender.ranking import Needs, Requirement, Weights, rank, recommended
 from app.ai.recommender.texts import CATEGORIES, TAG_NAMES, explain_unmet, gap, headline, label, not_checked
 from app.api.recommendations import language_model
-from app.core.config import REPO_ROOT, get_settings
+from app.core.config import REPO_ROOT
 from app.database.models import ProductRecord, QueryLog
 from app.main import app
 from tests.conftest import sign_in
@@ -444,66 +444,46 @@ def test_no_match_explains_each_check_and_offers_a_wider_search(public):
     assert [(p["id"], p["match"]) for p in wider["products"]] == [("P15", "exact")]
 
 
-# Visitors
+# Login and ownership
 
 
-def test_visitor_can_use_the_whole_journey_but_nothing_else(client, db):
+def test_both_features_need_a_login_and_nothing_is_logged_without_one(client, db):
     client.cookies.clear()
-    first = send(client, FakeLlm(reading()), "We need a robot").json()
-    llm = FakeLlm(reading(**MEDICINE), reasons(**GOOD))
-    second = send(client, llm, "Deliver medicine", clarification_of=first["reference"]).json()
-    assert second["products"][0]["id"] == "P01"
-    path = f"{URL}/{second['reference']}/requirements"
-    assert client.post(path, json={"needs": second["needs"]}).status_code == 200
-    assert client.post("/api/feedback", json={"reference": second["reference"], "helpful": True}).status_code == 204
-    entry = db.scalars(select(QueryLog)).first()
-    assert entry.user_id is None and len(entry.visitor) == 64
-    assert entry.visitor not in str(client.cookies) and client.cookies["portal_visitor"] not in str(vars(entry))
-    for method, blocked in (
-        ("POST", "/api/questions"), ("GET", "/api/documents"), ("GET", "/api/documents/searchable"),
-        ("GET", "/api/documents/1/file"), ("GET", "/api/logs"), ("GET", "/api/logs/export"),
-    ):  # fmt: skip
-        assert client.request(method, blocked).status_code == 401, blocked
+    needs = {"needs": {"tags": ["medicine_delivery"]}}
+    for path, body in (
+        (URL, {"need": NEED}),
+        (f"{URL}/{'0' * 32}/requirements", needs),
+        ("/api/questions", {"question": "What is AI?"}),
+        ("/api/feedback", {"reference": "0" * 32, "helpful": True}),
+    ):
+        assert client.post(path, json=body).status_code == 401, path
+    assert db.query(QueryLog).count() == 0 and "portal_visitor" not in client.cookies
 
 
-def test_visitor_cannot_read_or_continue_what_another_person_asked(client, public):
+@pytest.mark.parametrize("role", ["ADMIN", "PUBLIC"])
+def test_both_roles_get_recommendations(client, role):
+    body = send(sign_in(client, role), FakeLlm(reading(**MEDICINE), reasons(**GOOD))).json()
+    assert body["products"][0]["id"] == "P01"
+
+
+def test_nobody_can_continue_what_another_user_asked(client, public):
     theirs = send(public, FakeLlm(reading(**MEDICINE), reasons(**GOOD))).json()
-    client.cookies.clear()
-    path = f"{URL}/{theirs['reference']}/requirements"
-    unknown = client.post(f"{URL}/{'0' * 32}/requirements", json={"needs": theirs["needs"]})
-    stolen = client.post(path, json={"needs": theirs["needs"]})
+    other = sign_in(client, "ADMIN")
+    body = {"needs": theirs["needs"]}
+    stolen = other.post(f"{URL}/{theirs['reference']}/requirements", json=body)
+    unknown = other.post(f"{URL}/{'0' * 32}/requirements", json=body)
     assert stolen.status_code == unknown.status_code == 404
     assert stolen.json()["error"]["message"] == unknown.json()["error"]["message"]
-    feedback = client.post("/api/feedback", json={"reference": theirs["reference"], "helpful": False})
+    feedback = other.post("/api/feedback", json={"reference": theirs["reference"], "helpful": False})
     assert feedback.status_code == 404
 
 
-def test_visitor_limits(client, monkeypatch):
-    client.cookies.clear()
-    ask = lambda: send(client, FakeLlm(reading(decision="off_topic"))).status_code  # noqa: E731
-    assert [ask() for _ in range(6)] == [200] * 5 + [429]
-    codes = []
-    for _ in range(20):  # a new browser each time, from one address
-        client.cookies.clear()
-        codes.append(ask())
-    assert codes.count(200) == 15 and codes[-1] == 429
-
-
-def test_visitors_share_a_daily_limit_that_does_not_affect_accounts(client, monkeypatch):
-    monkeypatch.setattr(get_settings(), "visitor_requests_per_day", 1)
-    client.cookies.clear()
+def test_the_request_limit_counts_each_user_apart(client):
     refuse = lambda: FakeLlm(reading(decision="off_topic"))  # noqa: E731
-    assert send(client, refuse()).status_code == 200
-    blocked = send(client, refuse())
-    assert blocked.status_code == 429 and blocked.json()["error"]["code"] == "daily_limit"
-    assert send(sign_in(client, "PUBLIC"), refuse()).status_code == 200
-
-
-def test_admin_sees_visitors_without_identity(client, public):
-    client.cookies.clear()
-    send(client, FakeLlm(reading(**MEDICINE), reasons(**GOOD)))
-    [entry] = sign_in(client, "ADMIN").get("/api/logs").json()["items"]
-    assert (entry["kind"], entry["user"], entry["sources"][0]["name"]) == ("recommendation", "visitor", "CarryBot M3")
+    public = sign_in(client, "PUBLIC")
+    codes = [send(public, refuse()).status_code for _ in range(11)]
+    assert codes == [200] * 10 + [429]
+    assert send(sign_in(client, "ADMIN"), refuse()).status_code == 200
 
 
 def test_scenario_file_is_consistent():

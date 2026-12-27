@@ -30,7 +30,7 @@ def entries(admin, db):
         [
             QueryLog(**{**base, "kind": "question", "user_id": person.id, "question": "What is AI?", "status": "answered", "language": "en", "answer": "A system", "sources": [source], "created_at": day}),
             QueryLog(**base, kind="question", user_id=person.id, question="=cmd|'/c calc'!A1", status="not_found", language="en", created_at=day + timedelta(minutes=2)),
-            QueryLog(**base, kind="recommendation", visitor="v" * 64, question="Robot 100% ubat", status="recommended", language="ms"),
+            QueryLog(**base, kind="recommendation", question="Robot 100% ubat", status="recommended", language="ms"),
             QueryLog(**base, kind="question", user_id=person.id, question="Apa itu AI?", status="error", language="ms"),
         ]
     )  # fmt: skip
@@ -64,11 +64,17 @@ def test_unknown_filter_values_are_refused(entries):
     assert entries.get(URL, params={"status": "everything"}).status_code == 422
 
 
-def test_accounts_are_hidden_by_default_and_showing_them_is_recorded(entries, db):
-    assert "@" not in entries.get(URL).text
-    assert "user@test.example" in entries.get(URL, params={"show_accounts": True}).text
-    [event] = db.scalars(select(AuditEvent).where(AuditEvent.event == "log_accounts"))
-    assert event.actor_id
+def test_each_row_has_the_five_things_the_brief_asks_for(entries):
+    """User, time, question, answer and sources."""
+    row = entries.get(URL, params={"text": "What is AI?"}).json()["items"][0]
+    assert row["user"] == "user@test.example" and row["created_at"].startswith("2026-12-20")
+    assert (row["question"], row["answer"]) == ("What is AI?", "A system")
+    assert (row["sources"][0]["document"], row["sources"][0]["pdf_page"]) == ("Guide", 3)
+
+
+def test_old_entries_without_a_user_are_still_shown(entries):
+    [row] = entries.get(URL, params={"kind": "recommendation"}).json()["items"]
+    assert row["user"] == "visitor"
 
 
 def test_export_follows_the_filters_hides_accounts_and_cannot_run_formulas(entries, db):
@@ -81,9 +87,8 @@ def test_export_follows_the_filters_hides_accounts_and_cannot_run_formulas(entri
     assert event.details == {"rows": 2, "filters": ["language"]}
 
 
-@pytest.mark.parametrize("role", ["PUBLIC", "OFFICER"])
-def test_only_administrators_reach_the_log(client, entries, role):
-    user = sign_in(client, role)
+def test_only_administrators_reach_the_log(client, entries):
+    user = sign_in(client, "PUBLIC")
     for method, path in (("GET", URL), ("GET", f"{URL}/export"), ("POST", f"{URL}/1/review")):
         assert user.request(method, path).status_code == 403
 
@@ -134,13 +139,13 @@ def test_errors_never_carry_a_question_into_the_server_log(client, caplog):
         db.commit()
     assert "my private words" not in str(failure.value)
 
-    from app.api.deps import optional_user
+    from app.api.deps import current_user
     from app.main import app
 
     def broken():
         raise RuntimeError("my private words")
 
-    app.dependency_overrides[optional_user] = broken
+    app.dependency_overrides[current_user] = broken
     try:
         with caplog.at_level(logging.INFO):
             response = client.get("/api/auth/me")
@@ -184,3 +189,27 @@ def test_migration_sends_existing_documents_back_to_quarantine():
         assert tuple(row) == ("quarantined", "terhad", None)
         assert run("SELECT count(*) FROM document_chunks").scalar() == 1
         assert run("SELECT count(DISTINCT reference) FROM query_logs WHERE length(reference) = 32").scalar() == 2
+
+
+def test_migration_turns_officers_into_administrators_and_keeps_old_entries():
+    config = Config(BACKEND / "alembic.ini")
+    run = lambda sql: connection.execute(text(sql))  # noqa: E731
+    with get_engine().begin() as connection:
+        run("TRUNCATE users, documents, query_logs RESTART IDENTITY CASCADE")
+    command.downgrade(config, "0005")
+    try:
+        with get_engine().begin() as connection:
+            for role in ("admin", "officer", "public"):
+                run(f"INSERT INTO users (email, password_hash, role) VALUES ('{role}@x.y', 'x', '{role}')")
+            run(
+                "INSERT INTO query_logs (kind, visitor, reference, question, answer, sources, status, latency_ms, details)"
+                " VALUES ('recommendation', 'hash', 'r', 'q', 'a', '[]', 'recommended', 1, '{}')"
+            )
+    finally:
+        command.upgrade(config, "head")
+    with get_engine().connect() as connection:
+        roles = dict(run("SELECT email, role FROM users").all())
+        assert roles == {"admin@x.y": "admin", "officer@x.y": "admin", "public@x.y": "public"}
+        assert run("SELECT count(*) FROM query_logs WHERE user_id IS NULL").scalar() == 1
+    with pytest.raises(IntegrityError, match="ck_users_role"), get_engine().begin() as connection:
+        run("INSERT INTO users (email, password_hash, role) VALUES ('new@x.y', 'x', 'officer')")

@@ -9,9 +9,10 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 class Role(StrEnum):
-    ADMIN = "admin"  # manages documents, approves reviews, reads the log
-    OFFICER = "officer"  # asks questions of open and restricted documents, and uploads
-    PUBLIC = "public"  # asks questions of open documents only
+    """The two roles in the brief. Both ask questions and get recommendations."""
+
+    ADMIN = "admin"  # also uploads and manages documents, and reads the query log
+    PUBLIC = "public"
 
 
 class DocumentStatus(StrEnum):
@@ -36,12 +37,11 @@ class Classification(StrEnum):
     """Who may search a document. Anything classified higher must not be uploaded at all."""
 
     TERBUKA = "terbuka"  # open: every signed-in account
-    TERHAD = "terhad"  # restricted: officers and administrators
+    TERHAD = "terhad"  # restricted: administrators only
 
 
 ALLOWED_CLASSIFICATIONS: dict[Role, tuple[Classification, ...]] = {
     Role.ADMIN: (Classification.TERBUKA, Classification.TERHAD),
-    Role.OFFICER: (Classification.TERBUKA, Classification.TERHAD),
     Role.PUBLIC: (Classification.TERBUKA,),
 }
 
@@ -156,8 +156,9 @@ class QueryLog(Base):
     request_id: Mapped[str | None] = mapped_column(String(32))
     reference: Mapped[str] = mapped_column(String(32), unique=True, default=lambda: uuid.uuid4().hex)  # not guessable
     kind: Mapped[str] = mapped_column(String(20))  # question or recommendation
-    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # empty for a visitor
-    visitor: Mapped[str | None] = mapped_column(String(64))  # hash of a random cookie, not of the person
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id")
+    )  # empty only in old entries, from before every request needed a login
     question: Mapped[str] = mapped_column(Text)  # identifiers masked
     answer: Mapped[str] = mapped_column(Text)
     sources: Mapped[list] = mapped_column(JSONB)

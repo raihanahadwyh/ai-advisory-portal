@@ -19,4 +19,3 @@ Known shortcuts in the code that exists today.
 | T13 | The PDF process shares the system user and network of the API | A serious parser bug could reach more than the file | A separate container without network access |
 | T14 | Malay product wording is kept in `frontend/app/locales/catalogue.ts` | A changed catalogue shows English until it is updated | Malay columns in the catalogue |
 | T15 | API types and interface texts for codes are matched by hand | A new code shows a general message | Generate them from the API |
-| T16 | An abandoned visitor cookie leaves its requests without an owner | Nobody can continue them; they are deleted with the log | None needed |

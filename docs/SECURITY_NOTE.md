@@ -16,7 +16,7 @@
 - Give the application a database account that cannot change tables or delete audit records.
 
 ## 3. Audit trail
-- **Now:** each request with its sources, model and outcome. Each inspection, review, classification change, export and look at account names.
+- **Now:** each request with its user, time, sources, model and outcome. Each inspection, review, classification change and export.
 - **Gap:** anyone controlling the database can alter the records. Send them to the ministry's monitoring system in append-only form.
 
 ## 4. Personal data

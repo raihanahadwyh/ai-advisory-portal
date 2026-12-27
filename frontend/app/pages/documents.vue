@@ -6,10 +6,8 @@ import type { PortalDocument } from '~/types/api'
 
 const { t } = useLanguage()
 useHead({ title: () => t('docs.title') })
-const { user } = useAuth()
 const { day } = useDates()
 const failureText = useFailureText()
-const admin = computed(() => user.value?.role === 'admin')
 const documents = ref<PortalDocument[]>()
 const failure = ref<Failure>()
 const received = ref('')
@@ -99,7 +97,7 @@ onBeforeUnmount(() => {
 
     <section v-if="inReview.length" class="review" aria-labelledby="review-title">
       <h2 id="review-title">{{ t('docs.review') }}</h2>
-      <DocumentsReviewPanel v-for="d in inReview" :key="d.id" :document="d" :admin="admin" :busy="acting" @decide="decide(d, $event)" />
+      <DocumentsReviewPanel v-for="d in inReview" :key="d.id" :document="d" :busy="acting" @decide="decide(d, $event)" />
     </section>
 
     <LoadingLine v-if="!documents && !failure">{{ t('loading') }}</LoadingLine>
@@ -141,12 +139,12 @@ onBeforeUnmount(() => {
               <div class="more" @keydown.esc="menu = undefined">
                 <button class="compact" :aria-expanded="menu === d.id" :aria-label="t('docs.more.of', { name: d.name })" @click="menu = menu === d.id ? undefined : d.id">{{ t('docs.more') }}</button>
                 <ul v-if="menu === d.id">
-                  <li v-if="admin"><button @click="menu = undefined; details!.edit(d)">{{ t('docs.edit') }}</button></li>
-                  <li v-if="admin"><button @click="menu = undefined; details!.history(d)">{{ t('docs.history') }}</button></li>
+                  <li><button @click="menu = undefined; details!.edit(d)">{{ t('docs.edit') }}</button></li>
+                  <li><button @click="menu = undefined; details!.history(d)">{{ t('docs.history') }}</button></li>
                   <li v-if="d.status !== 'rejected'"><button :disabled="working(d)" @click="post(d, 'process', { scope: 'inspect' })">{{ t('docs.inspect') }}</button></li>
                   <li v-if="d.status !== 'rejected'"><button :disabled="working(d)" @click="readAgain(d)">{{ t('docs.read') }}</button></li>
-                  <li v-if="admin && d.status !== 'rejected'"><button @click="patch(d, { superseded: !d.superseded_at })">{{ t(d.superseded_at ? 'docs.unsupersede' : 'docs.supersede') }}</button></li>
-                  <li v-if="admin" class="last"><button class="danger" :disabled="working(d)" @click="remove(d)">{{ t('docs.delete') }}</button></li>
+                  <li v-if="d.status !== 'rejected'"><button @click="patch(d, { superseded: !d.superseded_at })">{{ t(d.superseded_at ? 'docs.unsupersede' : 'docs.supersede') }}</button></li>
+                  <li class="last"><button class="danger" :disabled="working(d)" @click="remove(d)">{{ t('docs.delete') }}</button></li>
                 </ul>
               </div>
             </td>

@@ -38,9 +38,9 @@
 | ID | Original Requirement | Functional/Technical Category | Proposed Solution | Priority | Implementation Status | Verification Method |
 |---|---|---|---|---|---|---|
 | R13 | Login with two roles, Admin and Public user | Security: authentication | Seeded accounts, Argon2 hashes, HttpOnly cookie. Day 2 | Mandatory | Implemented and tested | Login, wrong password, expiry, logout |
-| R14 | Admin uploads and manages documents and views logs | Security: authorisation | Server-side role checks on every route; list, status, delete, re-index. Day 2-3 | Mandatory | Implemented and tested | Role x endpoint test matrix |
+| R14 | Admin uploads and manages documents and views logs | Security: authorisation | Server-side role checks on every route; list, status, delete, re-index. Day 2-3 | Mandatory | Implemented and tested | Role x endpoint test matrix; Public gets 403 on upload, delete and log |
 | R15 | Public user asks questions and gets recommendations | Security: authorisation | Both roles may use both AI features (approved change 4). Day 3-4 | Mandatory | Implemented and tested | Both roles succeed; public user still blocked from admin routes |
-| R16 | Query log with user, time, question, answer and sources, visible to Admin | Functional: audit | One `query_logs` table; also records refusals, abstentions and errors; admin page. Day 3-4 | Mandatory | Implemented and tested | Each outcome type writes one complete row |
+| R16 | Query log with user, time, question, answer and sources, visible to Admin | Functional: audit | One `query_logs` table; also records refusals, abstentions and errors; admin page. Day 3-4 | Mandatory | Implemented and tested | Each outcome type writes one complete row; test for user, time, question, answer and sources |
 | R17 | Politely refuse off-topic, unsafe or personal-data requests | Safety: guardrails | Pattern checks plus LLM classification, before retrieval; identifiers masked in logs. Day 3-4 | Mandatory | Implemented and tested | Refusal set in BM and English, plus legitimate questions that must pass |
 
 ## D. Rules, submission and live session (README run 20%, documents 10%)
@@ -57,13 +57,8 @@
 | R25 | Submit by Day 5, 11:59 pm Malaysia time | Submission | Reply to the brief's email by 6 pm on 29 December | Mandatory | Proposed but not implemented | Sent email |
 | R26 | Discuss connecting a robot fleet with live heartbeat, location and speed | Assessment: live session | Spoken answer only, from Plan 14 and 22 | Important | Deferred for future development; discussion only | Rehearsed answer |
 
-## Additional deliverable requested by you
 
-This is not a requirement of the brief, so it does not change the count of 26.
 
-| ID | Deliverable | Supports | Status | Verification Method |
-|---|---|---|---|---|
-| A01 | `docs/engineering/challenges_and_interview_preparation.md`, updated each day | R19, R26 | Partially implemented: real entries to date | You can explain each entry without reading it; every claim traces to a test, file or decision |
 
 ## Coverage summary
 

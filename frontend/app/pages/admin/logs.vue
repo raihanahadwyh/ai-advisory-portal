@@ -12,7 +12,6 @@ const OUTCOMES = ['answered', 'not_found', 'recommended', 'clarifying', 'no_matc
 const blank = () => ({ text: '', kind: '', language: '', status: '', review: '', date_from: '', date_to: '' })
 const filters = reactive(blank())
 const applied = ref<Record<string, string>>({})
-const accounts = ref(false)
 const entries = ref<LogEntry[]>()
 const total = ref(0)
 const offset = ref(0)
@@ -24,7 +23,7 @@ async function load() {
   failure.value = undefined
   loading.value = true
   try {
-    const page = await $fetch<{ total: number; items: LogEntry[] }>('/api/logs', { query: { ...applied.value, limit: PAGE_SIZE, offset: offset.value, ...(accounts.value ? { show_accounts: true } : {}) } })
+    const page = await $fetch<{ total: number; items: LogEntry[] }>('/api/logs', { query: { ...applied.value, limit: PAGE_SIZE, offset: offset.value } })
     entries.value = page.items
     total.value = page.total
   } catch (e) {
@@ -63,7 +62,6 @@ const isLong = (e: LogEntry) => e.answer.length > 260 || e.question.length > 260
 function toggle(id: number) {
   if (!opened.value.delete(id)) opened.value.add(id)
 }
-watch(accounts, load)
 onMounted(load)
 </script>
 
@@ -84,10 +82,7 @@ onMounted(load)
       <a class="button" :href="exportAddress" download>{{ t('log.export') }}</a>
     </div>
   </form>
-  <div class="bar">
-    <p role="status">{{ entries ? t('log.found', { n: total }) : '' }}</p>
-    <label class="choice"><input v-model="accounts" type="checkbox"><span>{{ t('log.accounts') }}</span></label>
-  </div>
+  <p role="status" class="found">{{ entries ? t('log.found', { n: total }) : '' }}</p>
 
   <div v-if="failure" class="notice bad" role="alert">{{ failureText(failure) }}<div><button class="compact" @click="load">{{ t('try.again') }}</button></div></div>
   <LoadingLine v-if="!entries && !failure">{{ t('loading') }}</LoadingLine>
@@ -129,7 +124,7 @@ onMounted(load)
 .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: var(--s3) var(--s4); align-items: end; }
 .text { grid-column: span 2; }
 .filters .actions { grid-column: 1 / -1; }
-.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s5); margin: var(--s3) 0; }
+.found { margin: var(--s3) 0; }
 td { font-size: .95rem; }
 .when { min-width: 10rem; }
 .question { min-width: 13rem; max-width: 20rem; overflow-wrap: anywhere; white-space: pre-line; }

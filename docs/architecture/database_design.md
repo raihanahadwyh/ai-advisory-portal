@@ -13,7 +13,7 @@ erDiagram
 ```
 
 ### users
-`id`, `email` (unique, lower case), `password_hash` (Argon2), `role` (`admin`, `officer` or `public`, enforced by a check), `created_at`
+`id`, `email` (unique, lower case), `password_hash` (Argon2), `role` (`admin` or `public`, enforced by a check), `created_at`
 
 ### documents
 | Column | Purpose |
@@ -24,7 +24,7 @@ erDiagram
 | `sha256` | Unique, so the same file cannot be stored twice, even if renamed |
 | `size_bytes`, `page_count` | Shown to the admin |
 | `status`, `stage` | See the status flow. `stage` is the step running now |
-| `error_code`, `error`, `warning` | A code that the interface words in either language, and details for officers |
+| `error_code`, `error`, `warning` | A code that the interface words in either language, and details for administrators |
 | `classification` | `terbuka` or `terhad`: who may search it |
 | `issuer`, `version` | Shown beside each citation |
 | `superseded_at` | When set, the document is never searched |
@@ -51,7 +51,7 @@ This table is an addition to plan revision 2.1. It records how each page was rea
 A searchable passage within one page. `document_id`, `pdf_page`, `printed_page`, `chunk_index`, `language` (detected for each passage, because the Malay MyDIGITAL file contains some English), `text`, `embedding` (768 numbers, empty until embedded) and `index_id` (embedding model and passage size, so incompatible passages are never compared).
 
 ### query_logs
-One row per request, whatever the outcome: time, user (or `visitor`, the hash of a random cookie), `reference` (random, used to continue a request), masked question, answer, sources, language, `status` (`answered`, `not_found`, `refused`, `error`), model, duration and request ID. `details` holds each workflow stage with its time, the passages found, rejected statements, token counts and the prompt version. Recommendations use the same table with `kind` = `recommendation`, and store the requirements as understood and every score.
+One row per request, whatever the outcome: time, user (empty only in old entries, from before both features needed a login), `reference` (random, used to continue a request), masked question, answer, sources, language, `status` (`answered`, `not_found`, `refused`, `error`), model, duration and request ID. `details` holds each workflow stage with its time, the passages found, rejected statements, token counts and the prompt version. Recommendations use the same table with `kind` = `recommendation`, and store the requirements as understood and every score.
 
 `helpful` is the user's feedback and `review` is `open` or `resolved`. Rows are deleted after `LOG_RETENTION_DAYS`.
 

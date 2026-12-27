@@ -12,8 +12,6 @@ os.environ.update(
     ADMIN_PASSWORD="admin-test-password",
     PUBLIC_EMAIL="user@test.example",
     PUBLIC_PASSWORD="public-test-password",
-    OFFICER_EMAIL="officer@test.example",
-    OFFICER_PASSWORD="officer-test-password",
     STORAGE_DIR=tempfile.mkdtemp(),
     MAX_UPLOAD_MB="1",
     EMBEDDING_TOKENS_PER_MINUTE="0",
@@ -54,7 +52,7 @@ def clean():
     for path in get_settings().storage_dir.glob("*"):
         path.unlink()
     failed_logins._events.clear()
-    for limiter in ("ai_requests", "visitor_requests", "address_requests", "recalculations"):
+    for limiter in ("ai_requests", "recalculations"):
         getattr(query_log, limiter)._events.clear()
 
 
@@ -91,11 +89,6 @@ def sign_in(client, role):
 @pytest.fixture
 def admin(client):
     return sign_in(client, "ADMIN")
-
-
-@pytest.fixture
-def officer(client):
-    return sign_in(client, "OFFICER")
 
 
 @pytest.fixture

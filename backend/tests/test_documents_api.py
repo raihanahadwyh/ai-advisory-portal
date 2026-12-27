@@ -14,18 +14,18 @@ from tests.fakes import FakeEmbedder, FakeLlm, draft
 from tests.pdfs import BODY, make_pdf
 
 URL = "/api/documents"
-ADMIN, OFFICER, ANY = "admin", "officer", "any"
+ADMIN, BOTH = "admin", "both"
 ROUTES = {
-    ("GET", URL): OFFICER,
-    ("POST", URL): OFFICER,
-    ("GET", f"{URL}/searchable"): ANY,
-    ("GET", f"{URL}/1/file"): ANY,  # and the classification decides
+    ("GET", URL): ADMIN,
+    ("POST", URL): ADMIN,
+    ("GET", f"{URL}/searchable"): BOTH,
+    ("GET", f"{URL}/1/file"): BOTH,  # and the classification decides
     ("GET", f"{URL}/1/pages"): ADMIN,
     ("GET", f"{URL}/1/findings"): ADMIN,
     ("GET", f"{URL}/1/history"): ADMIN,
-    ("POST", f"{URL}/1/process"): OFFICER,
+    ("POST", f"{URL}/1/process"): ADMIN,
     ("POST", f"{URL}/1/review"): ADMIN,
-    ("POST", f"{URL}/1/blank-pages"): OFFICER,
+    ("POST", f"{URL}/1/blank-pages"): ADMIN,
     ("PATCH", f"{URL}/1"): ADMIN,
     ("DELETE", f"{URL}/1"): ADMIN,
 }
@@ -45,8 +45,7 @@ def stored_files():
 
 @pytest.mark.parametrize(("route", "needed"), ROUTES.items())
 def test_document_routes_check_the_role_on_the_server(client, route, needed):
-    allowed = {"ADMIN": True, "OFFICER": needed != ADMIN, "PUBLIC": needed == ANY}
-    for role, expected in allowed.items():
+    for role, expected in (("ADMIN", True), ("PUBLIC", needed == BOTH)):
         response = sign_in(client, role).request(*route)
         assert (response.status_code != 403) == expected, role
     client.cookies.clear()
@@ -147,7 +146,7 @@ def test_classification_decides_who_can_search_open_and_list(client, admin, db, 
     ids = {}
     for name, level in (("Open", "terbuka"), ("Closed", "terhad")):
         ids[name] = upload(admin, make_pdf([f"{name}. {BODY}"]), name=name, classification=level).json()["id"]
-    for role, visible in (("ADMIN", {"Open", "Closed"}), ("OFFICER", {"Open", "Closed"}), ("PUBLIC", {"Open"})):
+    for role, visible in (("ADMIN", {"Open", "Closed"}), ("PUBLIC", {"Open"})):
         user = sign_in(client, role)
         assert {d["name"] for d in user.get(f"{URL}/searchable").json()} == visible
         for name, number in ids.items():
@@ -168,11 +167,13 @@ def test_classification_decides_who_can_search_open_and_list(client, admin, db, 
             assert asked.status_code == 404 and "Closed" not in asked.text
 
 
-def test_only_an_administrator_can_open_a_document_to_everyone(client, db):
-    officer = sign_in(client, "OFFICER")
-    refused = upload(officer, make_pdf([BODY]), classification="terbuka")
-    assert refused.status_code == 403 and stored_files() == []
-    assert upload(officer, make_pdf([BODY])).json()["classification"] == "terhad"  # the default is the stricter one
+def test_public_user_calling_upload_directly_stores_nothing(public):
+    response = upload(public, make_pdf([BODY]), classification="terbuka")
+    assert response.status_code == 403 and stored_files() == []
+
+
+def test_the_stricter_classification_is_the_default(admin):
+    assert upload(admin, make_pdf([BODY])).json()["classification"] == "terhad"
 
 
 def test_superseded_document_is_listed_but_never_searched(admin, db, monkeypatch):

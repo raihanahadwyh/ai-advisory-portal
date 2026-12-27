@@ -8,15 +8,15 @@ const open = ref(false) // the menu on small screens
 const toggleButton = useTemplateRef<HTMLButtonElement>('toggle')
 
 const groups = computed(() => {
-  const role = user.value?.role
   const services: { to: string; text: string; icon: IconName }[] = [
     { to: '/overview', text: t('nav.overview'), icon: 'home' },
     { to: '/questions', text: t('nav.ask'), icon: 'question' },
     { to: '/recommendations', text: t('nav.find'), icon: 'solution' },
   ]
   const manage: typeof services = [
-    ...(role !== 'public' ? [{ to: '/documents', text: t('nav.documents'), icon: 'documents' as const }] : []),
-    ...(role === 'admin' ? [{ to: '/admin/logs', text: t('nav.log'), icon: 'log' as const }] : []),
+    ...(user.value?.role === 'admin'
+      ? [{ to: '/documents', text: t('nav.documents'), icon: 'documents' as const }, { to: '/admin/logs', text: t('nav.log'), icon: 'log' as const }]
+      : []),
   ]
   return [{ name: t('nav.services'), links: services }, ...(manage.length ? [{ name: t('nav.manage'), links: manage }] : [])]
 })

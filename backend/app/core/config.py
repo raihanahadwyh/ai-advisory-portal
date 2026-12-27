@@ -30,9 +30,6 @@ class Settings(BaseSettings):
     admin_password: SecretStr
     public_email: str
     public_password: SecretStr
-    # Optional third account, to show what an officer without administration rights can do.
-    officer_email: str | None = None
-    officer_password: SecretStr | None = None
 
     catalogue_file: Path = REPO_ROOT / "data" / "catalogue.csv"
     product_tags_file: Path = REPO_ROOT / "data" / "product_tags.json"
@@ -72,11 +69,6 @@ class Settings(BaseSettings):
     ai_requests_per_minute: int = 10  # for each user
     verify_answers: bool = True  # a second model call checks each statement against its passage
 
-    # Visitors who are not signed in may use Find a Solution only.
-    visitor_requests_per_minute: int = 5  # for each browser
-    visitor_requests_per_minute_address: int = 20  # for each network address
-    visitor_requests_per_day: int = 200  # all visitors together, so officers keep a share of the AI quota
-
     log_retention_days: int = 90  # a proposed value; the agency must approve it
 
     # Shown to users only when set. The portal never invents contact details.
@@ -84,7 +76,7 @@ class Settings(BaseSettings):
     contact_phone: str | None = None
 
     @field_validator(
-        "gemini_api_key", "officer_email", "officer_password", "clamav_host", "contact_email", "contact_phone",
+        "gemini_api_key", "clamav_host", "contact_email", "contact_phone",
         mode="before",
     )  # fmt: skip
     @classmethod
@@ -98,9 +90,9 @@ class Settings(BaseSettings):
                 raise ValueError(f"Set {name.upper()} in .env (it is empty or still '{PLACEHOLDER}')")
         if len(self.jwt_secret.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET must have at least 32 characters")
-        for name in ("admin_password", "public_password", "officer_password"):
+        for name in ("admin_password", "public_password"):
             password = getattr(self, name)
-            if password is not None and len(password.get_secret_value()) < 10:
+            if len(password.get_secret_value()) < 10:
                 raise ValueError(f"{name.upper()} must have at least 10 characters")
         return self
 

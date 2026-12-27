@@ -18,8 +18,7 @@ export default defineEventHandler(async (event) => {
         port: target.port,
         method: req.method,
         path: req.originalUrl ?? req.url,
-        // The backend limits visitors by address, so this always replaces what the browser sent.
-        headers: { ...req.headers, host: target.host, 'x-portal-client': req.socket.remoteAddress ?? '' },
+        headers: { ...req.headers, host: target.host },
       },
       (response) => {
         res.writeHead(response.statusCode ?? 502, response.headers)

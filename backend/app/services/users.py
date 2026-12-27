@@ -27,14 +27,11 @@ def authenticate(db: Session, email: str, password: str) -> User:
 
 
 def seed_accounts(db: Session, settings: Settings) -> None:
-    """Create the configured accounts if missing. Existing accounts are not changed."""
+    """Create the two accounts from .env if missing. Existing accounts are not changed."""
     for email, password, role in (
         (settings.admin_email, settings.admin_password, Role.ADMIN),
         (settings.public_email, settings.public_password, Role.PUBLIC),
-        (settings.officer_email, settings.officer_password, Role.OFFICER),
     ):
-        if email is None or password is None:
-            continue
         email = email.strip().lower()
         if db.scalar(select(User).where(User.email == email)) is None:
             db.add(User(email=email, password_hash=hash_password(password.get_secret_value()), role=role))

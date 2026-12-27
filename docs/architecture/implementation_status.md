@@ -18,12 +18,11 @@
 | Query log and admin page | R16 | Implemented and tested | Every outcome of both features |
 | Recommender: tags, constraints, ranking, clarification, reasons | R07-R12 | Implemented and tested; latest fixes await a rerun | Results below |
 | Security note | R24 | Written; awaiting your review | `docs/SECURITY_NOTE.md` |
-| Demo video | R23 | Script written, not recorded | `docs/DEMO_SCRIPT.md` |
 | Submission | R21, R25 | Not done | - |
 
 ## Test evidence
 
-368 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
+370 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
 
 | Document | Pages | PDF text | OCR | No text | Printed page |
 |---|---:|---:|---:|---:|---|
@@ -80,7 +79,8 @@ Tested on 28 December in Chromium against the real backend, with the real ClamAV
 
 | Check | Result |
 |---|---|
-| End-to-end browser checks, visitor to administrator | 146 of 146 |
+| End-to-end browser checks, both roles, after the change to two roles (ADR 0015) | 147 of 147 |
+| Backend tests, after the change to two roles | 370 of 370 |
 | Accessibility scan (axe-core, WCAG 2.2 AA rules), light and dark | No violations on 24 views in each theme |
 | Sideways scrolling at 1366, 768, 393, 360 and 320 pixels | None on 14 pages and states |
 | ClamAV with the portal's own settings | All four official PDFs scanned, the largest in 9 seconds. A test virus in a compressed attachment was found. A limit set too low kept the file in quarantine |

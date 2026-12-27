@@ -6,7 +6,7 @@
 
 | No. | Requirement | Before | Frontend | Backend | Database | Result | Checked by |
 |---|---|---|---|---|---|---|---|
-| 1 | Public access to Find a Solution | Login needed everywhere | Pages: `index`, `recommendations`; `middleware/auth.global.ts` | `deps.py`, `callers.py`, `query_log.py` | `query_logs.user_id` optional, `visitor`, `reference` | Done | API tests for visitors; browser |
+| 1 | Public access to Find a Solution (**replaced on 28 December: both features need a login, see ADR 0015**) | Login needed everywhere | Pages: `index`, `recommendations`; `middleware/auth.global.ts` | `deps.py`, `callers.py`, `query_log.py` | `query_logs.user_id` optional, `visitor`, `reference` | Done | API tests for visitors; browser |
 | 2 | BM and EN, BM first | English only | `locales/*`, `usePreferences.ts`, every page | Codes instead of sentences | `documents.error_code` | Done | Dictionary tests; browser |
 | 3 | ATA identity, footer, no crest | Name small and dim | `BrandLogo`, `SiteHeader`, `SiteFooter`, info pages | `/api/service` | None | Done. Real contact details are needed | Browser |
 | 4 | Readable small text, contrast | 12 px labels | `tokens.css`, `main.css` | None | None | Done: body 16 px, labels 14 px. Picture labels are 13 px | Contrast scan, both themes |
@@ -15,7 +15,7 @@
 | 7 | Landing page explains the service | Slogan | `index.vue` | None | None | Done | Browser |
 | 8 | Upload shortcut on overview | None | `overview.vue` | None | None | Done | Browser |
 | 9 | Smaller headers | Large headings and art | `PageHeader`, `overview.vue` | None | None | Done | Position measured at 1366 x 768 |
-| 10 | Privacy notice near inputs; hide emails | Masking not explained | `RequestForm`, `privacy.vue`, `AccountLabel` | Retention, masking of landlines and spaced IC numbers | `audit_events` | Done | Tests; search of logs, database and AI requests |
+| 10 | Privacy notice near inputs; hide emails (**emails are shown again: the brief wants the user in the log**) | Masking not explained | `RequestForm`, `privacy.vue`, `AccountLabel` | Retention, masking of landlines and spaced IC numbers | `audit_events` | Done | Tests; search of logs, database and AI requests |
 | 11 | Login help | None | `login.vue` | None | None | Partial: help text and show password. No online reset, because the portal sends no email | Browser |
 | 12 | No product that meets nothing | Shown as partial | `ResultView` | `ranking.py` | None | Done | 90 rule combinations |
 | 13 | Show and edit the interpretation | Silent "uses lifts" | `RequirementReview`, `RequirementEditor` | `graph.py`, `recalculate()` | None | Done | Both languages |
@@ -26,7 +26,7 @@
 | 18 | Clear answers, wide evidence, honest controls | Repetition, small box | `AnswerView` | Introduction and exact quotes | None | Done | API tests; browser |
 | 19 | Unread pages | Hidden behind "Searchable" | `documents.vue` | `page_summary()`, `mark_blank()` | `document_pages.confirmed_blank` | Done | API tests; browser |
 | 20 | Safe upload and delete | Delete beside Rebuild | `UploadForm`, `documents.vue` | Limits in `/api/service` | None | Done | Browser |
-| 21 | Official details; officer uploads | None | `DetailsDialog` | `update_details()`, officer role | `issuer`, `version`, `classification`, `superseded_at` | Done. No effective date, because it would have no effect | Test for each role |
+| 21 | Official details; officer uploads | None | `DetailsDialog` | `update_details()` | `issuer`, `version`, `classification`, `superseded_at` | Done. No effective date, because it would have no effect | Test for each role |
 | 22 | Useful query log | A plain list | `admin/logs.vue` | `filtered()`, `export_csv()` | `review`, `helpful` | Done | API tests; browser |
 | 23 | Test at 100% zoom | Not shown | All | None | None | Done at 1366 x 768. Not tested on a projector | Browser |
 | 24 | AI label and feedback | None | `ResultFeedback` | `/api/feedback` | `helpful`, `review` | Done | API tests; browser |
@@ -42,7 +42,7 @@
 
 | Conflict | Decision |
 |---|---|
-| The brief wants a Public user account; the review wants no login | Both. Visitors find solutions; the public account can also ask questions of open documents |
+| The brief wants a Public user account; the review wants no login | The brief. Both features need a login (ADR 0015) |
 | The brief wants the top three; the review says never pad | Up to three defensible matches. Others are listed as considered, with reasons |
 | The review shows "Talk to an officer"; no contact exists | Hidden until `CONTACT_EMAIL` or `CONTACT_PHONE` is set. Nothing is invented |
 | "Partial" with nothing met; "alternative" with the main purpose missed | See [ADR 0012](architecture_decisions/0012-honest-match-classes-and-editable-needs.md) |
@@ -53,7 +53,7 @@
 | Decision | Value used now |
 |---|---|
 | Log retention | 90 days, shown as a proposal |
-| Who may classify, and what each class allows | Administrators. Terbuka: all accounts. Terhad: officers and administrators |
+| Who may classify, and what each class allows | Administrators. Terbuka: all accounts. Terhad: administrators |
 | Whether uploader and approver must differ | One administrator may do both. Each step is recorded |
 | Contact details | None |
 | Whether the free Gemini plan is acceptable | Named on the privacy page. Not suitable for confidential documents |

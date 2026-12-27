@@ -10,9 +10,8 @@ from app.ai.workflow import Trace
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.privacy import mask_identifiers
-from app.database.models import Classification, Document
+from app.database.models import ALLOWED_CLASSIFICATIONS, Classification, Document, User
 from app.schemas.api import AnswerOut, CitationOut, DocumentRef, PassageOut, StatementOut
-from app.services.callers import Caller
 from app.services.documents import readable_documents
 from app.services.query_log import check_rate, logged_request
 
@@ -35,21 +34,21 @@ def run_workflow(
 
 
 def ask(
-    db: Session, llm: Llm, embedder: Embedder, caller: Caller, question: str, document_ids: list[int] | None = None
+    db: Session, llm: Llm, embedder: Embedder, user: User, question: str, document_ids: list[int] | None = None
 ) -> AnswerOut:
-    documents = readable_documents(db, caller.classifications)
+    documents = readable_documents(db, ALLOWED_CLASSIFICATIONS[user.role])
     if document_ids:
         # Unknown and forbidden documents are treated alike, so the reply says nothing about them.
         documents = [d for d in documents if d.id in document_ids]
         if not documents:
             raise AppError(404, "no_such_document", "The chosen documents are not available.")
-    check_rate(db, caller)
+    check_rate(user)
     question = mask_identifiers(question.strip())
     trace = Trace()
     versions = {
         "prompt_version": prompts.VERSION, "embedding_model": embedder.name, "documents": [d.id for d in documents],
     }  # fmt: skip
-    with logged_request(db, "question", caller, question, llm.name, trace, versions) as entry:
+    with logged_request(db, "question", user, question, llm.name, trace, versions) as entry:
         answer = to_answer(run_workflow(db, llm, embedder, question, trace, documents), documents)
         entry.status, entry.language = answer.status, answer.language
         lines = [answer.message or "", answer.intro or "", *(s.text for s in answer.statements)]

@@ -66,7 +66,7 @@ def test_role_change_applies_to_an_existing_session(admin, db):
 
 def test_passwords_are_hashed(client, db):
     hashes = db.scalars(text("SELECT password_hash FROM users")).all()
-    assert len(hashes) == 3 and all(h.startswith("$argon2id$") for h in hashes)
+    assert len(hashes) == 2 and all(h.startswith("$argon2id$") for h in hashes)
 
 
 def test_validation_errors_do_not_repeat_the_password(client):

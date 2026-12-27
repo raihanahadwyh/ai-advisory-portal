@@ -7,7 +7,6 @@ from sqlalchemy import func, select
 
 from app.api.deps import AdminUser, Db, require_admin
 from app.schemas.api import LogOut, LogPage, LogReviewIn
-from app.services import audit
 from app.services.query_log import account_label, export_csv, filtered, set_review
 
 router = APIRouter(prefix="/api/logs", tags=["logs"], dependencies=[Depends(require_admin)])
@@ -28,19 +27,15 @@ class Filters(BaseModel):
 class ListOptions(Filters):
     limit: int = Query(default=25, ge=1, le=100)
     offset: int = Query(default=0, ge=0)
-    show_accounts: bool = False
 
 
 @router.get("")
-def list_logs(db: Db, user: AdminUser, options: Annotated[ListOptions, Query()]) -> LogPage:
+def list_logs(db: Db, options: Annotated[ListOptions, Query()]) -> LogPage:
     query = filtered(**options.model_dump(include=set(Filters.model_fields)))
-    if options.show_accounts:  # seeing who asked is itself recorded
-        audit.record(db, "log_accounts", "shown", None, user)
-        db.commit()
     columns = [name for name in LogOut.model_fields if name != "user"]
     items = [
         LogOut(
-            user=account.email if options.show_accounts and account else account_label(account),
+            user=account.email if account else account_label(None),
             **{name: getattr(entry, name) for name in columns},
         )
         for entry, account in db.execute(query.limit(options.limit).offset(options.offset))

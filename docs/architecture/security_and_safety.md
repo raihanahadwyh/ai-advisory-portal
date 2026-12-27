@@ -13,13 +13,13 @@ For what a ministry would still need, see the [security note](../SECURITY_NOTE.m
 | Database injection | Bound parameters only; the model never writes SQL | By design |
 | Orders to an AI hidden in a PDF | Text, OCR, metadata, notes, bookmarks and names are checked; a person decides. Checked again before the model reads. Passages are marked as untrusted data; the model has no tools | Yes. Unknown wording can still pass the pattern check |
 | Reading a document without permission | Terbuka or Terhad, applied in the search query before the model sees anything. Lists, files and citations follow the same rule | Yes, for each role |
-| Visitors misusing the public service | Limits for each browser, each address and each day. Requests continue only from the same browser, by a random reference | Yes |
+| One user using up the AI quota, or continuing another user's request | Login for both features and a limit for each account. A request continues only for the user who made it | Yes |
 | Invented facts | Each statement needs a quote that is really in the passage; figures must match; a second model call checks support | Yes. A model check can also be wrong |
 | Unsuitable product shown as suitable | Classes come from rules; unknown never counts as met; no padding to three | Yes, for every purpose in the catalogue |
 | Personal data in logs or sent to Gemini | IC, phone and email masking | Yes. AI requests, server logs and a database export were also searched by hand. Names and addresses are not masked |
 | Leaks through errors | Safe messages with a request ID; database values and error texts kept out of the server log | Yes |
 | Records kept too long | Deleted after 90 days, at start and daily | Yes |
-| Untraceable decisions | Inspection, review, classification, export and showing account emails are recorded, without document text | Yes |
+| Untraceable decisions | Inspection, review, classification, and export are recorded, without document text | Yes |
 | Overuse | 10 AI requests a minute per user | Yes |
 
 ## How a document is approved

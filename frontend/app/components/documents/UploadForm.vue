@@ -4,7 +4,6 @@ import type { Classification } from '~/types/api'
 
 const emit = defineEmits<{ started: []; uploaded: [name: string] }>()
 const { t } = useLanguage()
-const { user } = useAuth()
 const service = useService()
 const failureText = useFailureText()
 const file = ref<File>()
@@ -71,11 +70,10 @@ const size = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
       <label>{{ t('docs.issuer') }} <span class="hint">({{ t('optional') }})</span><input v-model="issuer" maxlength="200"></label>
       <label>{{ t('docs.version') }} <span class="hint">({{ t('optional') }})</span><input v-model="version" maxlength="50"></label>
     </div>
-    <fieldset v-if="user?.role === 'admin'">
+    <fieldset>
       <legend>{{ t('docs.class') }}</legend>
       <label v-for="c in (['terhad', 'terbuka'] as const)" :key="c" class="choice"><input v-model="classification" type="radio" name="classification" :value="c"><span>{{ t(`docs.class.${c}`) }}</span></label>
     </fieldset>
-    <p v-else>{{ t('docs.class.officer') }}</p>
     <p class="warning"><strong>{{ t('docs.class.note') }}</strong></p>
     <p v-if="failure" class="notice bad" role="alert">{{ failureText(failure) }}</p>
     <div class="send">

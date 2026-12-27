@@ -29,7 +29,6 @@ from app.database.models import (
     DocumentPage,
     DocumentStatus,
     ExtractionMethod,
-    Role,
     User,
 )
 from app.database.session import new_session
@@ -52,8 +51,6 @@ def store_upload(
     filename = Path(filename.replace("\\", "/")).name[:255]
     if not filename.lower().endswith(".pdf"):
         raise AppError(415, "not_a_pdf", "Only PDF files are accepted.")
-    if classification == Classification.TERBUKA and user.role != Role.ADMIN:
-        raise AppError(403, "open_needs_admin", "Only an administrator can make a document open to everyone.")
 
     settings.storage_dir.mkdir(parents=True, exist_ok=True)
     storage_name = f"{uuid.uuid4().hex}.pdf"  # never built from the user's filename

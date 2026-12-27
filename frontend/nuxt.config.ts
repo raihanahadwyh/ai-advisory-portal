@@ -5,7 +5,7 @@ export default defineNuxtConfig({
   routeRules: {
     '/**': { ssr: false },
     '/': { ssr: true },
-    '/admin/documents': { redirect: '/documents' }, // its address before officers could use it
+    '/admin/documents': { redirect: '/documents' }, // its earlier address
   },
   devtools: { enabled: false },
   telemetry: false,

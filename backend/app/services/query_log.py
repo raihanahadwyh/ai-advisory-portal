@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta, timezone
 
-from sqlalchemy import Select, delete, func, or_, select
+from sqlalchemy import Select, delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.gemini import AiError
@@ -21,42 +21,23 @@ from app.core.privacy import mask_identifiers
 from app.core.security import AttemptLimiter
 from app.database.models import QueryLog, Role, User
 from app.services import audit
-from app.services.callers import Caller
 
 log = logging.getLogger("app.queries")
 MALAYSIA = timezone(timedelta(hours=8))  # no daylight saving, so a fixed offset is exact
 EXPORT_LIMIT = 5000
-_settings = get_settings()
-ai_requests = AttemptLimiter(limit=_settings.ai_requests_per_minute, window_seconds=60)
-visitor_requests = AttemptLimiter(limit=_settings.visitor_requests_per_minute, window_seconds=60)
-address_requests = AttemptLimiter(limit=_settings.visitor_requests_per_minute_address, window_seconds=60)
+ai_requests = AttemptLimiter(limit=get_settings().ai_requests_per_minute, window_seconds=60)
 recalculations = AttemptLimiter(limit=30, window_seconds=60)
 
 
-def check_rate(db: Session, caller: Caller) -> None:
-    """Visitors have tighter limits, and a shared daily one that keeps AI quota for officers."""
-    if caller.user is not None:
-        limits = [(ai_requests, str(caller.user.id))]
-    else:
-        limits = [(visitor_requests, caller.visitor or ""), (address_requests, caller.address)]
-    if any(limiter.is_blocked(key) for limiter, key in limits):
+def check_rate(user: User) -> None:
+    if ai_requests.is_blocked(str(user.id)):
         raise AppError(429, "too_many_requests", "You have sent many requests quickly. Wait a minute.")
-    if caller.user is None:
-        since = datetime.now(UTC) - timedelta(days=1)
-        today = select(func.count()).where(
-            QueryLog.user_id.is_(None), QueryLog.created_at >= since, QueryLog.model.is_not(None)
-        )
-        if (db.scalar(today) or 0) >= get_settings().visitor_requests_per_day:
-            raise AppError(
-                429, "daily_limit", "The public service has reached its limit for today. Try again tomorrow."
-            )
-    for limiter, key in limits:
-        limiter.record(key)
+    ai_requests.record(str(user.id))
 
 
-def check_recalculation_rate(caller: Caller) -> None:
+def check_recalculation_rate(user: User) -> None:
     """No AI call is made, so the limit is generous."""
-    key = str(caller.user.id) if caller.user else f"{caller.visitor}{caller.address}"
+    key = str(user.id)
     if recalculations.is_blocked(key):
         raise AppError(429, "too_many_requests", "You have sent many requests quickly. Wait a minute.")
     recalculations.record(key)
@@ -64,14 +45,13 @@ def check_recalculation_rate(caller: Caller) -> None:
 
 @contextmanager
 def logged_request(
-    db: Session, kind: str, caller: Caller, text: str, model: str | None, trace: Trace, details: dict
+    db: Session, kind: str, user: User, text: str, model: str | None, trace: Trace, details: dict
 ) -> Iterator[QueryLog]:
     """Fill in the yielded entry. If the work fails, it is saved with status "error"."""
     started = time.perf_counter()
     entry = QueryLog(
-        kind=kind, user_id=caller.user.id if caller.user else None, visitor=None if caller.user else caller.visitor,
-        request_id=request_id_var.get(), question=text, answer="", sources=[], status="error", model=model,
-        latency_ms=0, details={},
+        kind=kind, user_id=user.id, request_id=request_id_var.get(), question=text, answer="", sources=[],
+        status="error", model=model, latency_ms=0, details={},
     )  # fmt: skip
     try:
         yield entry
@@ -88,17 +68,17 @@ def logged_request(
         log.info("AI request handled", extra={"kind": kind, "status": entry.status, "duration_ms": entry.latency_ms})
 
 
-def own_entry(db: Session, caller: Caller, reference: str) -> QueryLog:
+def own_entry(db: Session, user: User, reference: str) -> QueryLog:
     """The same reply for "not yours" and "does not exist", so references cannot be tested."""
     entry = db.scalar(select(QueryLog).where(QueryLog.reference == reference))
-    if entry is None or not caller.owns(entry):
+    if entry is None or entry.user_id != user.id:
         raise AppError(404, "not_found", "That request can no longer be continued. Please start again.")
     return entry
 
 
-def give_feedback(db: Session, caller: Caller, reference: str, helpful: bool) -> None:
+def give_feedback(db: Session, user: User, reference: str, helpful: bool) -> None:
     """An unhelpful result goes to the review list."""
-    entry = own_entry(db, caller, reference)
+    entry = own_entry(db, user, reference)
     entry.helpful = helpful
     if not helpful and entry.review is None:
         entry.review = "open"
@@ -140,12 +120,12 @@ def filtered(
 
 
 def account_label(user: User | None) -> str:
-    """Enough to see patterns without showing who it is."""
-    return f"{Role(user.role).value}-{user.id}" if user else "visitor"
+    """An account without its email, for exports and document records."""
+    return f"{Role(user.role).value}-{user.id}" if user else "visitor"  # old entries only
 
 
 def export_csv(db: Session, actor: User, query: Select, filters: dict) -> str:
-    """The same rows as on screen. Emails are never included, whatever the screen shows."""
+    """The same rows as on screen. Emails stay in the portal, so accounts are numbered here."""
     rows = db.execute(query.limit(EXPORT_LIMIT)).all()
     out = io.StringIO()
     writer = csv.writer(out)
