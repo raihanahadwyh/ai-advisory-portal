@@ -1,6 +1,6 @@
 # ADR 0012: Match classes from checks, and needs the user can correct
 
-**Status:** Accepted. In use. Extends [ADR 0007](0007-deterministic-recommender.md). **Date:** 28 December 2026
+**Status:** Partly replaced by [ADR 0016](0016-always-three-with-honest-labels.md): the match classes and the "never padded" rule are gone. The rest is in use. Extends [ADR 0007](0007-deterministic-recommender.md). **Date:** 28 December 2026
 
 ## Context
 A canteen robot that met neither requirement was shown as a "partial match", and "3 floors" silently became "uses lifts".

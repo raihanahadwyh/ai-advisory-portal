@@ -1,10 +1,10 @@
 """The recommendation workflow.
 
 language -> understand -> rank -> explain -> END
-                |           |
-                |        no_match
-                +-> refuse, clarify (once) or no_match
+                |
+                +-> refuse, or clarify (once)
 
+A need that the catalogue does not cover is ranked too, and gets the closest products.
 When the user has already corrected the requirements, it starts at rank and calls no model.
 """
 
@@ -18,16 +18,7 @@ from app.ai.gemini import AiError, Llm
 from app.ai.language import Language, detect_language
 from app.ai.recommender import texts
 from app.ai.recommender.catalogue import NeedTag, Product
-from app.ai.recommender.ranking import (
-    Conditions,
-    Match,
-    Needs,
-    Requirement,
-    Result,
-    impossible,
-    rank,
-    recommended,
-)
+from app.ai.recommender.ranking import TOP, Conditions, Match, MatchClass, Needs, Requirement, Result, rank
 from app.ai.workflow import Trace, call_model, figures, timed
 
 
@@ -52,9 +43,7 @@ class Reasons(BaseModel):
     reasons: list[Reason]
 
 
-Outcome = Literal[
-    "matched", "closest", "unmet", "not_covered", "still_vague", "clarify", "off_topic", "unsafe", "personal_data"
-]
+Outcome = Literal["matched", "closest", "not_covered", "still_vague", "clarify", "off_topic", "unsafe", "personal_data"]
 
 
 class RecommendState(TypedDict, total=False):
@@ -65,13 +54,22 @@ class RecommendState(TypedDict, total=False):
     needs: Needs
     basis: dict[Requirement, str]  # the user's words behind each assumption
     use_model: bool
-    matches: list[Match]  # every related product, classified
+    matches: list[Match]  # every product, best first
     shown: list[Match]
     reasons: dict[str, str]
     status: Literal["recommended", "clarifying", "no_match", "refused"]
     outcome: Outcome
     message: str | None
     trace: Trace
+
+
+# Software does not move, so floors say nothing about it.
+_STAYS_PUT = {NeedTag.QUEUE_MANAGEMENT, NeedTag.DOCUMENT_DIGITISATION, NeedTag.VIDEO_ANALYTICS}
+
+
+def drop_lift_question(needs: Needs) -> None:
+    if needs.tags and set(needs.tags) <= _STAYS_PUT and Requirement.LIFT in needs.assumed:
+        needs.lift_required, needs.assumed = None, []
 
 
 def interpret(found: Understanding, request: str) -> tuple[Needs, dict[Requirement, str], list[str]]:
@@ -97,7 +95,11 @@ def interpret(found: Understanding, request: str) -> tuple[Needs, dict[Requireme
     elif needs.lift_required:
         notes.append("Ignored a guessed lift requirement")
         needs.lift_required = None
+    drop_lift_question(needs)
+    if not needs.assumed:
+        basis = {}
     needs.unsupported = [p.strip()[:120] for p in needs.unsupported if p.strip()]
+    needs.purpose = "not_covered" if found.not_covered else "known" if needs.tags else "unclear"
     return needs, basis, notes
 
 
@@ -128,28 +130,18 @@ def build_graph(llm: Llm | None, products: list[Product]):
         message = question if usable else texts.MESSAGES["clarify"][spoken]
         return {"status": "clarifying", "outcome": "clarify", "message": message}
 
-    def no_match(state: RecommendState) -> RecommendState:
-        spoken = state["language"]
-        if state.get("matches"):
-            outcome, areas = "unmet", ""
-        else:
-            covered = state["understanding"].not_covered if "understanding" in state else True
-            outcome = "not_covered" if covered else "still_vague"
-            areas = texts.tag_list(list(NeedTag), spoken)
-        message = texts.MESSAGES[outcome][spoken].format(areas=areas)
-        return {"status": "no_match", "outcome": outcome, "message": message, "shown": []}
-
     def rank_products(state: RecommendState) -> RecommendState:
-        needs = state["needs"]
+        needs, spoken = state["needs"], state["language"]
         matches = rank(products, needs)
-        shown = recommended(matches)
-        # A condition that nothing in the catalogue can meet makes every "closest match" misleading.
-        if impossible(products, needs):
-            shown = []
-        exact = any(m.exact for m in shown)
-        message = None if exact else texts.MESSAGES["closest"][state["language"]]
-        outcome = "matched" if exact else "closest"
-        return {"matches": matches, "shown": shown, "status": "recommended", "outcome": outcome, "message": message}
+        shown = matches[:TOP]
+        if needs.purpose != "known":
+            outcome = "not_covered" if needs.purpose == "not_covered" else "still_vague"
+            status, message = "no_match", texts.MESSAGES[outcome][spoken]
+        elif all(c.met for c in shown[0].mandatory):
+            status, outcome, message = "recommended", "matched", None
+        else:
+            status, outcome, message = "recommended", "closest", texts.MESSAGES["closest"][spoken]
+        return {"matches": matches, "shown": shown, "status": status, "outcome": outcome, "message": message}
 
     def explain(state: RecommendState) -> RecommendState:
         needs, spoken, shown = state["needs"], state["language"], state["shown"]
@@ -187,22 +179,19 @@ def build_graph(llm: Llm | None, products: list[Product]):
         found = state["understanding"]
         if found.decision != "in_scope":
             return "refuse"
-        if state["needs"].tags:
-            return "rank_products"
-        return "no_match" if found.not_covered or state["already_asked"] else "clarify"
+        vague = state["needs"].purpose == "unclear"
+        return "clarify" if vague and not state["already_asked"] else "rank_products"
 
     graph = StateGraph(RecommendState)
-    for node in (language, understand, refuse, clarify, no_match, rank_products, explain):
+    for node in (language, understand, refuse, clarify, rank_products, explain):
         graph.add_node(node.__name__, timed(node))
     graph.add_edge(START, "language")
     graph.add_conditional_edges(
         "language", lambda s: "rank_products" if s.get("needs") else "understand", ["understand", "rank_products"]
     )
-    graph.add_conditional_edges("understand", after_understand, ["refuse", "clarify", "no_match", "rank_products"])
-    graph.add_conditional_edges(
-        "rank_products", lambda s: "explain" if s["shown"] else "no_match", ["explain", "no_match"]
-    )
-    for last in ("refuse", "clarify", "no_match", "explain"):
+    graph.add_conditional_edges("understand", after_understand, ["refuse", "clarify", "rank_products"])
+    graph.add_edge("rank_products", "explain")
+    for last in ("refuse", "clarify", "explain"):
         graph.add_edge(last, END)
     return graph.compile()
 
@@ -217,6 +206,9 @@ _CLAIMS_ALL = re.compile(
 )
 
 
+_CALLS_IT_A_MATCH = re.compile(r"\bmatch|\bpadanan|\bsepadan", re.IGNORECASE)
+
+
 def check_reason(text: str, match: Match, needs: Needs, language: Language, request: str) -> str | None:
     """Return why a reason must not be shown, or None. Gaps are listed by code either way."""
     if not 10 <= len(text) <= 600:
@@ -225,6 +217,8 @@ def check_reason(text: str, match: Match, needs: Needs, language: Language, requ
         return "wrong language"
     if _CLAIMS_ALL.search(text):
         return "claims that everything is met"
+    if match.match == MatchClass.RELATED and _CALLS_IT_A_MATCH.search(text):
+        return "calls a related option a match"
     allowed = " ".join([*texts.facts(match.product, language).values(), *_gaps(match, needs, language), request])
     if invented := figures(text) - figures(allowed):
         return f"figures not in the catalogue: {', '.join(sorted(invented))}"

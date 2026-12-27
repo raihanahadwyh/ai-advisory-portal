@@ -5,9 +5,10 @@ from sqlalchemy import select
 
 from app.ai.gemini import AiError
 from app.ai.recommender.catalogue import NeedTag, load_catalogue
+from app.ai.recommender.description import describes
 from app.ai.recommender.graph import Reasons, Understanding, interpret
-from app.ai.recommender.ranking import Needs, Requirement, Weights, rank, recommended
-from app.ai.recommender.texts import CATEGORIES, TAG_NAMES, explain_unmet, gap, headline, label, not_checked
+from app.ai.recommender.ranking import NEARBY, TOP, Needs, Requirement, Weights, rank
+from app.ai.recommender.texts import CATEGORIES, TAG_NAMES, count, explain_unmet, facts, gap, label, main_gap
 from app.api.recommendations import language_model
 from app.core.config import REPO_ROOT
 from app.database.models import ProductRecord, QueryLog
@@ -25,8 +26,16 @@ def ids(needs, weights=None):
     return [m.product.id for m in rank(PRODUCTS, needs, weights)]
 
 
-def exact(needs):
-    return [m.product.id for m in rank(PRODUCTS, needs) if m.exact]
+def top(needs):
+    return [(m.product.id, m.match.value) for m in rank(PRODUCTS, needs)[:TOP]]
+
+
+def first(needs):
+    return rank(PRODUCTS, needs)[0]
+
+
+def meets_all(match):
+    return all(c.met for c in match.mandatory)
 
 
 # Catalogue
@@ -50,77 +59,120 @@ def test_every_tag_is_named_and_served():
 HOSPITAL = Needs(tags=[T.MEDICINE_DELIVERY], lift_required=True)
 
 
-def classes(needs):
-    return {m.product.id: m.match.value for m in rank(PRODUCTS, needs)}
-
-
 @pytest.mark.parametrize(
     ("needs", "expected"),
     [
-        # A tray robot that cannot use lifts meets nothing here, so it is not a partial match.
-        (HOSPITAL, {"P01": "exact", "P02": "alternative", "P03": "excluded"}),
-        # Until the user confirms the lift, it is not checked, and P02 has nothing in its favour.
-        (HOSPITAL.model_copy(update={"assumed": ["lift"]}), {"P01": "exact", "P02": "excluded", "P03": "excluded"}),
-        # Being cheap is not a reason to recommend a canteen robot for medicine.
-        (
-            Needs(tags=[T.MEDICINE_DELIVERY], max_budget_rm=100_000),
-            {"P01": "partial", "P02": "excluded", "P03": "excluded"},
-        ),
-        # Most of the catalogue works indoors, so that says nothing either.
-        (
-            Needs(tags=[T.INDOOR_PATROL], setting="indoor"),
-            {"P08": "exact", "P13": "excluded", "P07": "excluded"},
-        ),
-        # Few products speak Tamil, so a kiosk that does is a real alternative.
+        (HOSPITAL, [("P01", "best"), ("P02", "related"), ("P03", "related")]),
+        # An unconfirmed lift is not counted, but the robot that can use lifts still goes first.
+        (HOSPITAL.model_copy(update={"assumed": ["lift"]}), [("P01", "best"), ("P02", "related"), ("P03", "related")]),
+        # Few products speak Tamil, so the kiosk that does goes before the one that does not.
         (
             Needs(tags=[T.VISITOR_RECEPTION], languages=["TA"]),
-            {"P04": "exact", "P05": "alternative", "P06": "excluded"},
+            [("P04", "best"), ("P05", "related"), ("P06", "related")],
         ),
-        # Half of a double purpose is a partial match.
+        # Half of a double purpose is still made for the purpose.
         (
             Needs(tags=[T.MEDICINE_DELIVERY, T.HEAVY_TRANSPORT]),
-            {"P01": "partial", "P02": "partial", "P03": "excluded"},
+            [("P01", "best"), ("P02", "alternative"), ("P03", "related")],
         ),
         # One broad need: any of its purposes is enough.
         (
             Needs(tags=[T.MEDICINE_DELIVERY, T.HEAVY_TRANSPORT, T.FOOD_DELIVERY], any_purpose=True),
-            {"P01": "exact", "P02": "exact", "P03": "exact"},
+            [("P03", "best"), ("P01", "alternative"), ("P02", "alternative")],
         ),
-        (Needs(tags=[T.DOCUMENT_DIGITISATION]), {"P15": "exact"}),
-        (Needs(tags=[]), {}),
+        (Needs(tags=[T.DOCUMENT_DIGITISATION]), [("P15", "best"), ("P14", "related"), ("P05", "related")]),
     ],
 )
-def test_classes_follow_the_rules(needs, expected):
-    assert classes(needs) == expected
+def test_top_three_and_their_labels(needs, expected):
+    assert top(needs) == expected
 
 
+@pytest.mark.parametrize("purpose", ["known", "not_covered", "unclear"])
 @pytest.mark.parametrize("tag", list(NeedTag))
 @pytest.mark.parametrize(
-    "extra", [{}, {"lift_required": True}, {"min_payload_kg": 10}, {"max_budget_rm": 60_000}, {"languages": ["TA"]}]
+    "extra", [{}, {"lift_required": True}, {"min_payload_kg": 900}, {"max_budget_rm": 50}, {"languages": ["TA"]}]
 )
-def test_nothing_is_recommended_without_a_reason(tag, extra):
-    """The rule behind issue 12, for every purpose in the catalogue."""
-    shown = recommended(rank(PRODUCTS, Needs(tags=[tag], **extra)))
-    assert len(shown) <= 3
-    for m in shown:
-        assert any(c.met for c in m.criteria)
-        if m.match == "exact":
-            assert all(c.met for c in m.mandatory)
-        elif m.match == "partial":
-            assert m.serves_purpose
+def test_always_three_and_the_label_is_honest(tag, extra, purpose):
+    """However unrealistic the request, for every purpose in the catalogue."""
+    shown = rank(PRODUCTS, Needs(tags=[tag], purpose=purpose, **extra))[:TOP]
+    assert len(shown) == 3
+    for position, m in enumerate(shown):
+        if purpose != "known" or tag not in m.product.primary_tags:
+            assert m.match == "related" and main_gap(m, Needs(tags=[tag], purpose=purpose, **extra), "en")
         else:
-            assert m.distinctive and not m.serves_purpose
+            assert m.match == ("alternative" if position else "best")
+
+
+def test_every_purpose_has_at_least_two_near_products():
+    """So ranks 2 and 3 are never products from an unrelated field."""
+    for tag in NeedTag:
+        assert all(m.distance < 3 for m in rank(PRODUCTS, Needs(tags=[tag]))[:TOP]), tag
+        related = [p for p in PRODUCTS if tag in p.related_tags]
+        assert (len(related) < 2) == (tag in NEARBY)
+
+
+# The product description
+
+
+def test_sms_alerts_are_found_in_the_description():
+    """The bug: the page said that SMS alerts were not in the catalogue, below a description that has them."""
+    needs = Needs(tags=[T.QUEUE_MANAGEMENT], unsupported=["SMS alerts"])
+    match = first(needs)
+    assert match.product.id == "P14" and count(match, "en") == "Meets 2 of 2" and main_gap(match, needs, "en") is None
+    assert count(match, "ms") == "Memenuhi 2 daripada 2"
+
+
+@pytest.mark.parametrize(
+    ("product", "phrases"),
+    [
+        ("P01", ["locked drawers", "laci berkunci", "specimen delivery"]),
+        ("P02", ["linen", "across floors"]),
+        ("P03", ["food trays", "dulang makanan"]),
+        ("P04", ["wayfinding"]),
+        ("P05", ["self-service", "layan diri"]),
+        ("P06", ["animated avatar", "avatar beranimasi", "call centre overflow"]),
+        ("P07", ["thermal camera", "kamera terma"]),
+        ("P08", ["night patrol", "rondaan malam", "anomaly alerts", "amaran keganjilan"]),
+        ("P09", ["gauge reading", "bacaan tolok"]),
+        ("P10", ["floor scrubbing"]),
+        ("P11", ["vacuuming"]),
+        ("P12", ["UV-C disinfection", "nyahjangkit UV-C"]),
+        ("P13", ["crowd counting", "mengira orang ramai", "safety alerts", "amaran keselamatan"]),
+        ("P14", ["SMS alerts", "SMS notifications to customers", "makluman SMS kepada orang ramai", "janji temu"]),
+        ("P15", ["OCR", "document search", "carian dokumen"]),
+        ("P16", ["video consultation", "konsultasi video"]),
+        ("P17", ["aerial survey"]),
+        ("P18", ["coding lessons", "STEM"]),
+    ],
+)
+def test_every_description_agrees_with_its_checks(product, phrases):
+    for phrase in phrases:
+        having = [p.id for p in PRODUCTS if describes(p.use_case, phrase)]
+        assert product in having and len(having) == 1, (phrase, having)
+
+
+@pytest.mark.parametrize(
+    "phrase", ["100% accuracy", "ISO certified", "no SMS alerts", "tanpa makluman SMS", "WhatsApp alerts", "the system"]
+)
+def test_what_a_description_does_not_say_is_not_assumed(phrase):
+    assert not any(describes(p.use_case, phrase) for p in PRODUCTS)
+
+
+def test_software_has_no_robot_facts():
+    for p in PRODUCTS:
+        robot = {"runtime", "uses_lifts", "payload"} & set(facts(p, "en"))
+        assert bool(robot) == (p.category != "Software")
 
 
 def test_unknown_information_is_never_treated_as_met():
     needs = Needs(tags=[T.DOCUMENT_DIGITISATION], setting="indoor", unsupported=["100% accuracy"])
-    [match] = rank(PRODUCTS, needs)
-    assert [c.result.value for c in match.criteria] == ["met", "unknown", "unknown"] and match.match == "partial"
-    assert "Meets 1 of 3" in headline(match, needs, "en")
+    match = first(needs)
+    assert [c.result.value for c in match.criteria] == ["met", "unknown", "unknown"]
+    assert count(match, "en") == "Meets 1 of 3" and main_gap(match, needs, "en") == "Listed setting: Cloud/On-premise"
 
 
 @pytest.mark.parametrize(
-    ("first", "second"),
+    ("one", "other"),
     [
         (Needs(tags=[T.MEDICINE_DELIVERY]), Needs(tags=[T.HEAVY_TRANSPORT])),
         (Needs(tags=[T.VISITOR_RECEPTION]), Needs(tags=[T.SELF_SERVICE_INFORMATION])),
@@ -128,8 +180,8 @@ def test_unknown_information_is_never_treated_as_met():
         (Needs(tags=[T.OUTDOOR_PATROL]), Needs(tags=[T.INDOOR_PATROL])),
     ],
 )
-def test_overlapping_products_are_told_apart(first, second):
-    assert ids(first)[0] != ids(second)[0]
+def test_overlapping_products_are_told_apart(one, other):
+    assert ids(one)[0] != ids(other)[0]
 
 
 def result(needs, product, requirement):
@@ -148,28 +200,19 @@ def test_budget_boundaries():
 
 @pytest.mark.parametrize(("hours", "met"), [(9.9, True), (10, True), (10.1, False)])
 def test_runtime_boundary(hours, met):
-    assert ("P01" in exact(Needs(tags=[T.MEDICINE_DELIVERY], min_runtime_hours=hours))) == met
+    assert meets_all(first(Needs(tags=[T.MEDICINE_DELIVERY], min_runtime_hours=hours))) == met
 
 
-def test_no_exact_match_for_the_strict_hospital_budget():
+def test_strict_hospital_budget_shows_the_gaps():
     needs = Needs(tags=[T.HEAVY_TRANSPORT], lift_required=True, max_budget_rm=100_000)
     matches = rank(PRODUCTS, needs)
-    assert [(m.product.id, m.match) for m in recommended(matches)] == [("P02", "partial"), ("P01", "alternative")]
-    assert headline(matches[0], needs, "en") == "Meets 2 of 3. Over budget: RM150,000 to RM220,000."
-    assert headline(matches[1], needs, "en").startswith("Meets 1 of 3. Not designed for moving heavy linen")
+    assert top(needs) == [("P02", "best"), ("P01", "related"), ("P03", "related")]
+    assert count(matches[0], "en") == "Meets 2 of 3"
+    assert main_gap(matches[0], needs, "en") == "Over budget: RM150,000 to RM220,000"
+    assert main_gap(matches[1], needs, "en") == "Not designed for moving heavy linen or supplies"
     assert explain_unmet(matches, needs, "en") == [
         ("out_of_range", "Budget up to RM100,000: prices for this purpose start at RM150,000.")
     ]
-
-
-def test_headline_claims_only_what_was_checked():
-    match = rank(PRODUCTS, HOSPITAL)[0]
-    assert headline(match, HOSPITAL, "en") == "Meets the 2 requirements we checked."
-    assert headline(match, HOSPITAL, "ms") == "Memenuhi 2 keperluan yang disemak."
-    alternative = rank(PRODUCTS, HOSPITAL)[1]
-    assert headline(alternative, HOSPITAL, "en") == "Meets 1 of 2. Not designed for delivering medicine or specimens."
-    assumed = HOSPITAL.model_copy(update={"assumed": ["lift"]})
-    assert not_checked(assumed, "en")[0] == "whether it must use lifts"
 
 
 def test_low_price_never_makes_up_for_a_failed_requirement():
@@ -179,11 +222,11 @@ def test_low_price_never_makes_up_for_a_failed_requirement():
 
 def test_preference_affects_order_but_not_eligibility():
     needs = Needs(tags=[T.INDOOR_PATROL], languages=["BM"], preferences=["languages"])
-    match = rank(PRODUCTS, needs)[0]
-    assert match.exact and [c.met for c in match.criteria if c.preferred] == [False]
-    assert "Meets 1 of 2" in headline(match, needs, "en")
+    match = first(needs)
+    assert meets_all(match) and [c.met for c in match.criteria if c.preferred] == [False]
+    assert count(match, "en") == "Meets 1 of 2" and main_gap(match, needs, "en") == "Does not have BM"
     needs.preferences = []
-    assert not rank(PRODUCTS, needs)[0].exact
+    assert not meets_all(first(needs))
 
 
 @pytest.mark.parametrize("tag", list(NeedTag))
@@ -195,7 +238,7 @@ def test_first_choice_does_not_depend_on_the_weights(tag):
 
 def test_purpose_cannot_be_downgraded_to_a_preference():
     match = rank(PRODUCTS, Needs(tags=[T.HEAVY_TRANSPORT], preferences=["purpose"]))[1]
-    assert not match.exact and match.mandatory
+    assert match.match == "related" and match.mandatory
 
 
 @pytest.mark.parametrize("language", ["en", "ms"])
@@ -208,8 +251,6 @@ def test_every_check_and_reason_can_be_worded(language):
         assert all(label(c, needs, language) and gap(c, match.product, needs, language) for c in match.criteria)
         assert len(match.criteria) == len(Requirement)
     assert len(explain_unmet(matches, needs, language)) == 7  # purpose and lift are met by P01
-    for tag in NeedTag:
-        assert len(not_checked(Needs(tags=[tag]), language)) >= 3
 
 
 # Reading the request
@@ -230,6 +271,11 @@ def test_floors_are_an_assumption_and_only_words_about_lifts_are_a_requirement(w
         assert (needs.assumed == ["lift"]) == assumed and why.get("lift") == basis
     if not assumed:
         assert interpret(reading(**MEDICINE), words)[0].lift_required
+
+
+def test_floors_say_nothing_about_software():
+    needs, why, _ = interpret(reading(tags=["document_digitisation"]), "Digitise the records of our 3 floors")
+    assert needs.lift_required is None and needs.assumed == [] and why == {}
 
 
 def test_guesses_without_words_behind_them_are_dropped():
@@ -267,28 +313,59 @@ def send(client, llm, need=NEED, **body):
         app.dependency_overrides.clear()
 
 
-def test_floors_are_shown_as_an_assumption_and_one_good_match_is_enough(public, db):
+def test_hospital_request_gets_three_ranked_products(public, db):
     body = send(public, FakeLlm(reading(**MEDICINE), reasons(**GOOD))).json()
     assert (body["status"], body["outcome"], body["request"]) == ("recommended", "matched", NEED)
-    assert [(p["id"], p["match"]) for p in body["products"]] == [("P01", "exact")]
-    [product] = body["products"]
-    assert product["reason"] == GOOD["P01"] and product["price"] == "RM80,000 to RM120,000"
-    assert product["headline"] == "Meets the 1 requirement we checked."
+    assert [(p["id"], p["match"]) for p in body["products"]] == [
+        ("P01", "best"),
+        ("P02", "related"),
+        ("P03", "related"),
+    ]
+    assert [p["reason"] for p in body["products"]] == [GOOD["P01"], GOOD["P02"], GOOD["P03"]]
+    product, second, _ = body["products"]
+    assert product["price"] == "RM80,000 to RM120,000"
+    assert (product["count"], product["gap"]) == ("Meets 1 of 1", None)
+    assert (second["count"], second["gap"]) == ("Meets 0 of 1", "not designed for delivering medicine or specimens")
     assert [(r["key"], r["state"], r["basis"]) for r in body["requirements"]] == [
         ("purpose", "stated", None),
         ("lift", "assumed", "3 floors"),
     ]
-    assert body["not_checked"][0] == "whether it must use lifts"
-    assert [(c["id"], c["reason"]) for c in body["considered"]] == [
-        ("P03", "Not designed for delivering medicine or specimens."),
-        ("P02", "Not designed for delivering medicine or specimens."),
-    ]
+    assert not {"considered", "not_checked"} & set(body)
     assert all(product[f] == getattr(BY_ID["P01"], f) for f in ("use_case", "setting", "payload_kg", "languages"))
     entry = db.scalars(select(QueryLog)).one()
-    assert (entry.kind, entry.status, entry.sources[0]["match"]) == ("recommendation", "recommended", "exact")
-    # Every class can be traced to its checks.
-    assert entry.details["checks"]["P01"] == {**entry.details["checks"]["P01"], "class": "exact"}
+    assert (entry.kind, entry.status) == ("recommendation", "recommended")
+    assert [s["match"] for s in entry.sources] == ["best", "related", "related"]
+    # Every label can be traced to its checks.
+    assert entry.details["checks"]["P01"] == {**entry.details["checks"]["P01"], "class": "best"}
     assert entry.details["checks"]["P03"]["results"] == ["purpose:medicine_delivery=not_met"]
+
+
+@pytest.mark.parametrize(
+    ("language", "need", "phrase", "expected", "detail"),
+    [
+        (
+            "en",
+            "We want a queue system with SMS alerts.",
+            "SMS alerts",
+            "Meets 2 of 2",
+            "stated in the product description",
+        ),
+        (
+            "ms",
+            "Kami mahu sistem giliran dengan makluman SMS.",
+            "makluman SMS",
+            "Memenuhi 2 daripada 2",
+            "dinyatakan dalam keterangan produk",
+        ),
+    ],
+)
+def test_queue_with_sms_meets_two_of_two(public, language, need, phrase, expected, detail):
+    llm = FakeLlm(reading(language=language, tags=["queue_management"], unsupported=[phrase]), reasons())
+    body = send(public, llm, need).json()
+    assert body["message"] is None and body["language"] == language and len(body["products"]) == 3
+    best = body["products"][0]
+    assert (best["id"], best["match"], best["count"], best["gap"]) == ("P14", "best", expected, None)
+    assert (best["criteria"][1]["result"], best["criteria"][1]["detail"]) == ("met", detail)
 
 
 def test_user_can_confirm_change_and_remove_requirements_without_the_model(public, db):
@@ -300,16 +377,14 @@ def test_user_can_confirm_change_and_remove_requirements_without_the_model(publi
         return response.json()
 
     confirmed = change(assumed=[])
-    assert [(p["id"], p["match"]) for p in confirmed["products"]] == [("P01", "exact"), ("P02", "alternative")]
-    assert confirmed["products"][0]["headline"] == "Meets the 2 requirements we checked."
-    assert "whether it must use lifts" not in confirmed["not_checked"]
+    assert [p["count"] for p in confirmed["products"]] == ["Meets 2 of 2", "Meets 1 of 2", "Meets 0 of 2"]
 
     removed = change(assumed=[], lift_required=None)
-    assert [r["key"] for r in removed["requirements"]] == ["purpose"] and len(removed["products"]) == 1
+    assert [r["key"] for r in removed["requirements"]] == ["purpose"] and len(removed["products"]) == 3
 
     other = change(tags=["food_delivery"], assumed=[], lift_required=None, max_budget_rm=40_000)
     assert other["products"][0]["id"] == "P03" and other["request"] == NEED
-    assert "Depends on the quotation" in other["products"][0]["headline"]
+    assert "depends on the quotation" in other["products"][0]["gap"]
     entries = db.scalars(select(QueryLog).order_by(QueryLog.id)).all()
     assert [e.model for e in entries] == ["fake-llm", None, None, None]
     assert all(e.details["edited_by_user"] and e.parent_id == entries[0].id for e in entries[1:])
@@ -350,9 +425,15 @@ def test_bad_reason_is_replaced_by_plain_wording(public, db, bad):
     assert db.scalars(select(QueryLog)).one().details["problems"]
 
 
+@pytest.mark.parametrize("claim", ["It is a good match for hospitals.", "It matches this need in a hospital."])
+def test_a_related_option_is_never_called_a_match(public, claim):
+    body = send(public, FakeLlm(reading(**MEDICINE), reasons(**{**GOOD, "P02": claim}))).json()
+    assert body["products"][1]["reason"].endswith("It is one of the closest products in the catalogue.")
+
+
 def test_ranking_survives_a_failure_while_writing_reasons(public):
     body = send(public, FakeLlm(reading(**MEDICINE), AiError("down"))).json()
-    assert [p["id"] for p in body["products"]] == ["P01"] and body["products"][0]["reason"]
+    assert [p["id"] for p in body["products"]] == ["P01", "P02", "P03"] and all(p["reason"] for p in body["products"])
 
 
 def test_one_clarifying_question_then_results(public, db):
@@ -378,7 +459,8 @@ def test_quick_reply_uses_catalogue_categories_and_keeps_the_language(public, la
     llm = FakeLlm(reasons())
     second = send(public, llm, label, clarification_of=first["reference"], category="deliveries").json()
     assert {p["id"] for p in second["products"]} == {"P01", "P02", "P03"} and len(llm.prompts) == 1
-    assert {p["match"] for p in second["products"]} == {"exact"} and second["language"] == language
+    assert [p["match"] for p in second["products"]] == ["best", "alternative", "alternative"]
+    assert second["language"] == language
 
 
 def test_quick_replies_cover_real_products():
@@ -394,8 +476,12 @@ def test_unknown_quick_reply_is_refused(public):
 
 def test_never_asks_twice(public):
     first = send(public, FakeLlm(reading()), "We need a robot").json()
-    second = send(public, FakeLlm(reading()), "Something good", clarification_of=first["reference"]).json()
-    assert (second["status"], second["outcome"]) == ("no_match", "still_vague") and second["quick_replies"]
+    second = send(public, FakeLlm(reading(), reasons()), "Something good", clarification_of=first["reference"]).json()
+    assert (second["status"], second["outcome"], second["quick_replies"]) == ("no_match", "still_vague", [])
+    assert len(second["products"]) == 3 and {p["match"] for p in second["products"]} == {"related"}
+    path = f"{URL}/{second['reference']}/requirements"
+    chosen = public.post(path, json={"needs": {**second["needs"], "tags": ["vacuuming"]}}).json()
+    assert (chosen["outcome"], chosen["products"][0]["id"]) == ("matched", "P11")
 
 
 def test_question_in_the_wrong_language_is_replaced(public):
@@ -412,14 +498,27 @@ def test_another_users_request_cannot_be_continued(client, public):
 
 
 def test_uncovered_purpose_and_refusals(public, db):
-    cooks = send(public, FakeLlm(reading(not_covered=True)), "A machine that cooks").json()
-    assert cooks["outcome"] == "not_covered" and "delivering medicine" in cooks["message"] and not cooks["products"]
+    cooks = send(
+        public, FakeLlm(reading(not_covered=True, tags=["food_delivery"]), reasons()), "A machine that cooks"
+    ).json()
+    assert (cooks["status"], cooks["outcome"]) == ("no_match", "not_covered")
+    assert cooks["message"] == "No exact match. These are the closest options."
+    assert [(p["id"], p["match"]) for p in cooks["products"]] == [
+        ("P03", "related"),
+        ("P01", "related"),
+        ("P02", "related"),
+    ]
+    assert cooks["products"][0]["gap"] == "made for delivering food trays"
+    # Another limit does not turn the nearest purpose into the one that was asked for.
+    path = f"{URL}/{cooks['reference']}/requirements"
+    cheaper = public.post(path, json={"needs": {**cooks["needs"], "max_budget_rm": 60000, "purpose": "known"}}).json()
+    assert cheaper["outcome"] == "not_covered" and {p["match"] for p in cheaper["products"]} == {"related"}
+    nothing_near = send(public, FakeLlm(reading(not_covered=True), reasons()), "A machine that cooks").json()
+    assert len(nothing_near["products"]) == 3
     for decision in ("off_topic", "unsafe", "personal_data"):
         body = send(public, FakeLlm(reading(decision=decision, tags=["aerial_survey"]))).json()
-        assert (body["status"], body["outcome"]) == ("refused", decision) and body["products"] == body[
-            "considered"
-        ] == []
-    assert len(db.scalars(select(QueryLog)).all()) == 4
+        assert (body["status"], body["outcome"]) == ("refused", decision) and body["products"] == []
+    assert len(db.scalars(select(QueryLog)).all()) == 6
 
 
 def test_outage_is_controlled_and_logged(public, db):
@@ -430,18 +529,21 @@ def test_outage_is_controlled_and_logged(public, db):
 IMPOSSIBLE = "AI document processing under RM50 for life, 100% accuracy and an AI consciousness certification"
 
 
-def test_no_match_explains_each_check_and_offers_a_wider_search(public):
+def test_unrealistic_request_gets_the_closest_three_with_their_gaps(public):
     wants = {"tags": ["document_digitisation"], "max_budget_rm": 50, "unsupported": ["100% accuracy", "certification"]}
-    body = send(public, FakeLlm(reading(**wants)), IMPOSSIBLE).json()
-    assert (body["status"], body["outcome"], body["products"]) == ("no_match", "unmet", [])
-    assert body["message"] == "No product in the catalogue meets all of these requirements."
+    body = send(public, FakeLlm(reading(**wants), reasons()), IMPOSSIBLE).json()
+    assert (body["status"], body["outcome"]) == ("recommended", "closest")
+    assert [p["id"] for p in body["products"]] == ["P15", "P14", "P05"]
+    best = body["products"][0]
+    assert (best["count"], best["gap"]) == ("Meets 1 of 4", "over budget: RM50,000 to RM120,000")
+    assert body["message"] == "No product meets every requirement. These come closest."
     assert [(e["kind"], e["text"]) for e in body["explanation"]] == [
         ("out_of_range", "Budget up to RM50: prices for this purpose start at RM50,000."),
         ("no_evidence", "The catalogue has no information about: 100% accuracy; certification."),
     ]
-    assert body["considered"][0]["id"] == "P15" and body["considered"][0]["reason"].startswith("Meets 1 of 4")
+    assert body["relaxed_without"] == ["Budget up to RM50", "100% accuracy", "certification"]
     wider = public.post(f"{URL}/{body['reference']}/requirements", json={"needs": body["relaxed"]}).json()
-    assert [(p["id"], p["match"]) for p in wider["products"]] == [("P15", "exact")]
+    assert wider["outcome"] == "matched" and wider["products"][0]["count"] == "Meets 1 of 1"
 
 
 # Login and ownership

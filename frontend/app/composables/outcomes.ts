@@ -7,4 +7,4 @@ export const outcomeTone: Record<LogEntry['status'], Tone> = {
 export const statusTone: Record<DocumentStatus, Tone> = {
   searchable: 'good', review: 'warn', rejected: 'bad', failed: 'bad', quarantined: 'plain', sanitising: 'plain', ready: 'info', processing: 'plain',
 }
-export const matchTone: Record<MatchClass, Tone> = { exact: 'good', partial: 'warn', alternative: 'info', excluded: 'plain' }
+export const matchTone: Record<MatchClass, Tone> = { best: 'good', alternative: 'info', related: 'plain' }

@@ -56,7 +56,7 @@ async function review(e: LogEntry) {
 }
 const exportAddress = computed(() => `/api/logs/export?${new URLSearchParams(applied.value)}`)
 const sourceText = (s: LogEntry['sources'][number]) => ('product' in s
-  ? `${s.name} (${t(`find.${s.match}` as 'find.exact').toLowerCase()})`
+  ? `${s.name} (${t(`find.${s.match}` as 'find.best').toLowerCase()})`
   : `${s.document}, ${s.printed_page === null || s.printed_page === s.pdf_page ? t('ask.page.pdf', { pdf: s.pdf_page }) : t('ask.page.printed', { printed: s.printed_page, pdf: s.pdf_page })}`)
 const isLong = (e: LogEntry) => e.answer.length > 260 || e.question.length > 260 || e.sources.length > 2
 function toggle(id: number) {

@@ -194,22 +194,23 @@ def evaluate_recommendations(pause: float, only: str | None, show: bool) -> int:
             }
             if "first" in case:
                 checks["first product"] = ids[:1] == [case["first"]]
-                checks["exact or not"] = (
-                    (shown[0].match == MatchClass.EXACT) == case["first_is_exact"] if shown else False
-                )
+                checks["best match"] = shown[0].match == MatchClass.BEST
+                checks["meets everything"] = (result.outcome == "matched") == case["meets_all"]
                 checks["reasons passed checks"] = not trace.problems
             if case["includes"]:
                 checks["also includes"] = set(case["includes"]) <= set(ids)
-            if case["excludes"]:
-                checks["leaves out"] = not set(case["excludes"]) & {*ids}
+            if case["status"] in ("recommended", "no_match"):
+                checks["three products"] = len(ids) == 3
+            if "count" in case:
+                checks["first count"] = shown[0].count == case["count"]
             for name, passed in checks.items():
                 totals.setdefault(name, []).append(passed)
             wrong = [name for name, passed in checks.items() if not passed]
-            labels = " ".join(p.id + {"exact": "", "partial": "~", "alternative": "*"}[p.match] for p in shown)
+            labels = " ".join(p.id + {"best": "", "alternative": "*", "related": "~"}[p.match] for p in shown)
             print(f"{'FAIL' if wrong else 'ok  '} {case['id']:22} {result.status:12} {labels}")
             if show:
                 for line in ([result.message] if result.message else []) + [
-                    f"{p.id}: {p.headline} {p.reason}" for p in shown
+                    f"{p.id}: {p.count}. {p.reason} Main gap: {p.gap}" for p in shown
                 ]:
                     print(f"       {line}")
             if wrong:
@@ -219,7 +220,7 @@ def evaluate_recommendations(pause: float, only: str | None, show: bool) -> int:
                     f"  Shown: {ids} {result.message or ''}\n  Problems: {trace.problems}"
                 )
             time.sleep(pause)
-    print("\n~ partial match, * alternative")
+    print("\n* alternative, ~ related option")
     _report(totals, failures)
     return 0
 

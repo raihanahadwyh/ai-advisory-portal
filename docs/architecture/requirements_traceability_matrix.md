@@ -27,7 +27,7 @@
 | ID | Original Requirement | Functional/Technical Category | Proposed Solution | Priority | Implementation Status | Verification Method |
 |---|---|---|---|---|---|---|
 | R07 | User describes a need in plain language | Functional: NLU | LLM extracts typed requirements and fixed need tags; Pydantic validates. Day 4 | Mandatory | Implemented and tested | Labelled needs, scored field by field |
-| R08 | Recommend the top 3 products | Functional: ranking | Up to three products: exact, partial or alternative, each with its gaps. Never padded; other related products are listed with the reason ([ADR 0012](architecture_decisions/0012-honest-match-classes-and-editable-needs.md)) | Mandatory | Implemented and tested | 20 scenarios, including the brief's hospital example |
+| R08 | Recommend the top 3 products | Functional: ranking | Always three, ranked by fixed rules: best match, alternative or related option, each with its count and main gap ([ADR 0016](architecture_decisions/0016-always-three-with-honest-labels.md)) | Mandatory | Implemented and tested | The five requests in the fix list, and every purpose with five kinds of limit |
 | R09 | Give a short reason for each product | Functional: explanation | LLM writes from verified catalogue fields; code checks facts and falls back to a template. Day 4 | Mandatory | Implemented and tested; corrected wording awaits a rerun | Numbers and capabilities in each reason compared with the CSV |
 | R10 | Ranking reasons about the need, as products overlap on purpose | Technical: scoring | Reviewed product-to-tag map plus deterministic score. Day 4 | Mandatory | Implemented and tested | Paired scenarios that must change the order (P01/P02/P03 and P04/P05/P06) |
 | R11 | If the need is too vague, ask one clarifying question first | Functional: dialogue | Asked only when no need tag can be identified; the reply is linked to the original request; never asked twice. Day 4 | Mandatory | Implemented and tested | "We need a robot" gives one question; a second vague reply gives results with assumptions |
@@ -74,5 +74,5 @@ The brief does not number its requirements, so this list is my reading of it.
 
 - **Split:** "Login with two roles" became R13-R15, because login and each role's permissions fail and are tested separately. R08-R10 separate the count, the reason and the ranking quality.
 - **Combined:** the four README contents and "runs end to end from your README" are one row (R22), as they share one check.
-- **Interpreted:** R15 also allows Admin, because the scenario says *officers* ask questions. R08 may show fewer than three in rare cases. You have decided both; the panel has not confirmed them.
+- **Interpreted:** R15 also allows Admin, because the scenario says *officers* ask questions. You have decided this; the panel has not confirmed it.
 - **Not counted:** free choice of language, framework and model is a permission, not a requirement.

@@ -37,7 +37,7 @@ const answerLift = (needed: boolean) => emit('change', { ...props.reply.needs!, 
         <button v-if="removable(r)" class="no-print" :disabled="busy" :aria-label="t('find.remove', { label: r.label })" @click="remove(r)"><AppIcon name="close" :size="16" /></button>
       </li>
     </ul>
-    <div v-if="lift" class="notice warn assumption">
+    <div v-if="lift" class="notice assumption">
       <p><strong>{{ t('find.assumed', { basis: lift.basis ?? '' }) }}</strong> {{ t('find.assumed.note') }}</p>
       <div class="actions no-print">
         <button class="compact" :disabled="busy" @click="answerLift(true)">{{ t('find.assumed.yes') }}</button>

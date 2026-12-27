@@ -149,7 +149,8 @@ Questions and document passages are sent to Google Gemini. Google says it uses f
 ## Assumptions
 
 - When printed and PDF page numbers differ, citations show both.
-- Up to three products are recommended. The list is never padded: related products without a real match appear under "Considered, not recommended", with the reason.
+- Three products are always shown, ranked by fixed rules and labelled **Best match**, **Alternative** or **Related option**. A related option is made for a different purpose and is never called a match. With 18 varied products, ranks 2 and 3 are often related options.
+- Conditions without a column in the catalogue, such as SMS alerts, are looked up in the product description, using a word list in both languages. A wording outside that list shows as "Not known".
 - A detail that only suggests a requirement ("3 floors" suggests lifts) becomes a question to the user. It is not checked until they confirm it.
 - A budget is met only if the highest listed price fits. If only the lowest fits, the result is "not known", because it depends on the quotation.
 - Superseded documents stay in the list but are never used for answers.

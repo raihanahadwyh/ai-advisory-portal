@@ -22,7 +22,7 @@
 
 ## Test evidence
 
-370 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
+578 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
 
 | Document | Pages | PDF text | OCR | No text | Printed page |
 |---|---:|---:|---:|---:|---|
@@ -79,8 +79,8 @@ Tested on 28 December in Chromium against the real backend, with the real ClamAV
 
 | Check | Result |
 |---|---|
-| End-to-end browser checks, both roles, after the change to two roles (ADR 0015) | 147 of 147 |
-| Backend tests, after the change to two roles | 370 of 370 |
+| End-to-end browser checks, both roles, after the top 3 change | 158 of 158 |
+| Backend tests, after the top 3 change | 578 of 578 |
 | Accessibility scan (axe-core, WCAG 2.2 AA rules), light and dark | No violations on 24 views in each theme |
 | Sideways scrolling at 1366, 768, 393, 360 and 320 pixels | None on 14 pages and states |
 | ClamAV with the portal's own settings | All four official PDFs scanned, the largest in 9 seconds. A test virus in a compressed attachment was found. A limit set too low kept the file in quarantine |

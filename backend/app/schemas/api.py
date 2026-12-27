@@ -199,8 +199,9 @@ class ProductOut(BaseModel):
     name: str
     category: str
     match: MatchClass
-    headline: str  # what was checked, and the main gap. Written by code
+    count: str  # "Meets 2 of 2". The count and the gap are written by code
     reason: str
+    gap: str | None  # the main one
     criteria: list[CriterionOut]
     price: str
     lead_time_weeks: int
@@ -210,15 +211,6 @@ class ProductOut(BaseModel):
     runtime_hours: float
     lift: bool
     languages: list[str]
-
-
-class ConsideredOut(BaseModel):
-    """Related, but not recommended."""
-
-    id: str
-    name: str
-    category: str
-    reason: str
 
 
 class RequirementOut(BaseModel):
@@ -249,10 +241,9 @@ class RecommendationOut(BaseModel):
     requirements: list[RequirementOut]
     needs: Needs | None  # the same requirements, ready to be edited and sent back
     products: list[ProductOut]
-    considered: list[ConsideredOut]
     explanation: list[ExplanationOut]
     relaxed: Needs | None
-    not_checked: list[str]
+    relaxed_without: list[str]
     quick_replies: list[QuickReplyOut]
 
 

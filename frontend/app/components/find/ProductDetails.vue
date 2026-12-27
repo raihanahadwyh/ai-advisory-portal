@@ -18,8 +18,12 @@ const groups = computed(() => {
   const spoken = p.languages.map((code) => t(`lang.${code as 'BM' | 'EN' | 'ZH' | 'TA'}`)).join(', ')
   return [
     { name: t('facts.spec'), facts: [
-      [t('facts.use'), words.use(p)], [t('facts.setting'), words.setting(p.setting)], [t('facts.payload'), p.payload_kg ? `${p.payload_kg} kg` : t('facts.payload.none')],
-      [t('facts.runtime'), t('facts.hours', { n: p.runtime_hours })], [t('facts.lift'), t(p.lift ? 'yes' : 'no')], [t('facts.languages'), spoken],
+      [t('facts.use'), words.use(p)], [t('facts.setting'), words.setting(p.setting)],
+      // Software carries nothing, has no battery and does not use lifts.
+      ...(p.category === 'Software' ? [] : [
+        [t('facts.payload'), p.payload_kg ? `${p.payload_kg} kg` : t('facts.payload.none')], [t('facts.runtime'), t('facts.hours', { n: p.runtime_hours })], [t('facts.lift'), t(p.lift ? 'yes' : 'no')],
+      ]),
+      [t('facts.languages'), spoken],
     ] },
     { name: t('facts.cost'), facts: [
       [t('find.price'), p.price], [t('facts.includes'), missing], [t('find.lead'), t('find.weeks', { n: p.lead_time_weeks })], [t('facts.vendor'), missing],
@@ -40,7 +44,6 @@ const groups = computed(() => {
         </div>
         <form method="dialog"><button class="icon" :aria-label="t('close')"><AppIcon name="close" /></button></form>
       </header>
-      <p class="notice warn">{{ t('find.safety') }}</p>
       <section>
         <h3>{{ t('facts.fit') }}</h3>
         <ul><li v-for="c in product.criteria" :key="c.label"><span>{{ c.label }}</span><FindCheckMark :result="c.result" :detail="c.detail" /></li></ul>

@@ -6,15 +6,14 @@ from sqlalchemy.orm import Session
 from app.ai.gemini import Llm
 from app.ai.recommender import texts
 from app.ai.recommender.catalogue import Product, load_catalogue
-from app.ai.recommender.graph import RecommendState, build_graph
-from app.ai.recommender.ranking import Match, MatchClass, Needs, Requirement, Result, check
+from app.ai.recommender.graph import RecommendState, build_graph, drop_lift_question
+from app.ai.recommender.ranking import Criterion, Match, Needs, Requirement, Result, check
 from app.ai.workflow import Trace
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.privacy import mask_identifiers
 from app.database.models import ProductRecord, QueryLog, User
 from app.schemas.api import (
-    ConsideredOut,
     CriterionOut,
     ExplanationOut,
     ProductOut,
@@ -60,7 +59,8 @@ def recommend(
     # A quick reply names known purposes, so nothing has to be interpreted again.
     needs = Needs.model_validate(parent.details["needs"])
     needs.tags = list(texts.CATEGORIES[category][1])
-    needs.any_purpose = len(needs.tags) > 1
+    needs.any_purpose, needs.purpose = len(needs.tags) > 1, "known"
+    drop_lift_question(needs)
     preset = {"needs": needs, "language": parent.language, "basis": parent.details.get("basis", {})}
     return _answer(db, llm, user, need, request, trace, parent, preset)
 
@@ -71,9 +71,11 @@ def recalculate(db: Session, user: User, reference: str, needs: Needs) -> Recomm
     parent = own_entry(db, user, reference)
     if parent.kind != "recommendation" or "needs" not in parent.details:
         raise AppError(404, "not_found", "That request can no longer be continued. Please start again.")
-    if not needs.tags:
-        raise AppError(422, "purpose_needed", "Choose at least one purpose.")
     before = Needs.model_validate(parent.details["needs"])
+    # A purpose that the user has just chosen is known. Otherwise the earlier reading still holds.
+    needs.purpose = before.purpose if needs.tags == before.tags else "known"
+    if needs.purpose == "known" and not needs.tags:
+        raise AppError(422, "purpose_needed", "Choose at least one purpose.")
     # These are the user's own earlier words. New ones are not accepted, because nobody would have checked them.
     needs.unsupported = [p for p in needs.unsupported if p in before.unsupported]
     needs.tags = list(dict.fromkeys(needs.tags))
@@ -118,7 +120,7 @@ def _answer(
                         f"{c.requirement}{':' + '+'.join(c.tags) if c.tags else ''}={c.result}" for c in m.criteria
                     ],
                 }
-                for m in state.get("matches", [])
+                for m in state.get("shown", [])
             },
         }
     result.reference = entry.reference
@@ -128,22 +130,23 @@ def _answer(
 def to_result(state: RecommendState, request: str) -> RecommendationOut:
     language, needs, status = state["language"], state["needs"], state["status"]
     matches, shown = state.get("matches", []), state.get("shown", [])
-    reviewed = status in ("recommended", "no_match") and bool(needs.tags)
+    reviewed = status in ("recommended", "no_match")
 
     def product(match: Match) -> ProductOut:
-        p = match.product
+        p, gap = match.product, texts.main_gap(match, needs, language)
         return ProductOut(
             id=p.id,
             name=p.name,
             category=p.category,
             match=match.match,
-            headline=texts.headline(match, needs, language),
+            count=texts.count(match, language),
+            gap=texts.after_colon(gap) if gap else None,
             reason=state["reasons"][p.id],
             criteria=[
                 CriterionOut(
                     label=texts.label(c, needs, language),
                     result=c.result,
-                    detail=texts.detail(c, p, needs, language),
+                    detail=texts.after_colon(texts.detail(c, p, needs, language)),
                     preferred=c.preferred,
                 )
                 for c in match.criteria
@@ -155,10 +158,10 @@ def to_result(state: RecommendState, request: str) -> RecommendationOut:
         )
 
     explanation = []
-    if matches and not any(m.exact for m in shown):
+    if state.get("message") and shown:
         lines = texts.explain_unmet(matches, needs, language)
         explanation = [ExplanationOut(kind=kind, text=text) for kind, text in lines]
-    hidden = [m for m in matches if m not in shown]
+    relaxed, dropped = _relaxed(matches, needs) if explanation else (None, [])
     return RecommendationOut(
         status=status,
         outcome=state["outcome"],
@@ -168,24 +171,13 @@ def to_result(state: RecommendState, request: str) -> RecommendationOut:
         requirements=requirements(needs, state.get("basis", {}), language) if reviewed else [],
         needs=needs if reviewed else None,
         products=[product(m) for m in shown],
-        considered=[_considered(m, needs, language) for m in hidden][:4],
         explanation=explanation,
-        relaxed=_relaxed(matches, needs) if explanation else None,
-        not_checked=texts.not_checked(needs, language) if reviewed else [],
+        relaxed=relaxed,
+        relaxed_without=[texts.label(c, needs, language) for c in dropped],
         quick_replies=[QuickReplyOut(key=k, label=names[language]) for k, (names, _) in texts.CATEGORIES.items()]
-        if status == "clarifying" or state["outcome"] == "still_vague"
+        if status == "clarifying"
         else [],
     )
-
-
-def _considered(match: Match, needs: Needs, language: str) -> ConsideredOut:
-    p = match.product
-    if match.match == MatchClass.EXCLUDED:
-        first = next(c for c in match.criteria if c.requirement == Requirement.PURPOSE and not c.met)
-        reason = texts.gap(first, p, needs, language)
-    else:
-        reason = texts.headline(match, needs, language).rstrip(".")
-    return ConsideredOut(id=p.id, name=p.name, category=p.category, reason=f"{reason}.")
 
 
 def requirements(needs: Needs, basis: dict, language: str) -> list[RequirementOut]:
@@ -194,7 +186,7 @@ def requirements(needs: Needs, basis: dict, language: str) -> list[RequirementOu
     everything = Needs.model_validate({**needs.model_dump(), "assumed": []})
     blank = Product.model_construct(
         primary_tags=[], related_tags=[], setting="", payload_kg=0, runtime_hours=0, lift=False, languages=[],
-        price_min=0, price_max=0, lead_time_weeks=0,
+        price_min=0, price_max=0, lead_time_weeks=0, category="", use_case="",
     )  # fmt: skip
     rows = []
     for c in check(blank, everything):
@@ -212,31 +204,32 @@ def requirements(needs: Needs, basis: dict, language: str) -> list[RequirementOu
     return rows
 
 
-def _relaxed(matches: list[Match], needs: Needs) -> Needs | None:
-    """The same search without the conditions that no suitable product is known to meet."""
+def _relaxed(matches: list[Match], needs: Needs) -> tuple[Needs | None, list[Criterion]]:
+    """The same search without the conditions that no suitable product is known to meet, and those conditions."""
     candidates = [m for m in matches if m.serves_purpose]
-    if not candidates:
-        return None
-    failed = {
-        row[0].requirement
+    failed = [
+        row[0]
         for row in zip(*(m.criteria for m in candidates), strict=True)
-        if not row[0].preferred and all(c.result != Result.MET for c in row)
-    } - {Requirement.PURPOSE}
+        if row[0].requirement != Requirement.PURPOSE
+        and not row[0].preferred
+        and all(c.result != Result.MET for c in row)
+    ]
     if not failed:
-        return None
+        return None, []
     fields = {
         Requirement.SETTING: "setting", Requirement.PAYLOAD: "min_payload_kg", Requirement.RUNTIME: "min_runtime_hours",
         Requirement.LIFT: "lift_required", Requirement.BUDGET: "max_budget_rm",
         Requirement.LEAD_TIME: "max_lead_time_weeks",
     }  # fmt: skip
-    changes = {fields[r]: None for r in failed if r in fields}
-    changes |= {"languages": []} if Requirement.LANGUAGES in failed else {}
-    changes |= {"unsupported": []} if Requirement.UNSUPPORTED in failed else {}
-    return needs.model_copy(update=changes)
+    changes = {fields[c.requirement]: None for c in failed if c.requirement in fields}
+    if any(c.requirement == Requirement.LANGUAGES for c in failed):
+        changes["languages"] = []
+    changes["unsupported"] = [p for p in needs.unsupported if p not in {c.phrase for c in failed}]
+    return needs.model_copy(update=changes), failed
 
 
 def _summary(result: RecommendationOut) -> str:
     lines = [result.message] if result.message else []
     lines += [e.text for e in result.explanation]
-    lines += [f"{p.name} ({p.match}): {p.headline} {p.reason}" for p in result.products]
+    lines += [f"{p.name} ({p.match}): {p.count}. {p.reason}" for p in result.products]
     return "\n".join(lines)

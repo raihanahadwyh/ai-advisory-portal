@@ -17,7 +17,7 @@
 | 9 | Smaller headers | Large headings and art | `PageHeader`, `overview.vue` | None | None | Done | Position measured at 1366 x 768 |
 | 10 | Privacy notice near inputs; hide emails (**emails are shown again: the brief wants the user in the log**) | Masking not explained | `RequestForm`, `privacy.vue`, `AccountLabel` | Retention, masking of landlines and spaced IC numbers | `audit_events` | Done | Tests; search of logs, database and AI requests |
 | 11 | Login help | None | `login.vue` | None | None | Partial: help text and show password. No online reset, because the portal sends no email | Browser |
-| 12 | No product that meets nothing | Shown as partial | `ResultView` | `ranking.py` | None | Done | 90 rule combinations |
+| 12 | No product that meets nothing (**replaced: the brief asks for three, see ADR 0016**) | Shown as partial | `ResultView` | `ranking.py` | None | Done with labels: such a product is a "related option" and shows "Meets 0" | 270 rule combinations |
 | 13 | Show and edit the interpretation | Silent "uses lifts" | `RequirementReview`, `RequirementEditor` | `graph.py`, `recalculate()` | None | Done | Both languages |
 | 14 | Name other applicable documents; choose documents | One framework | `AnswerView`, `questions.vue` | `retrieval.py`, `graph.py` | None | Done. Quality depends on Gemini: rerun the evaluation | API tests; browser |
 | 15 | Best match, then a table; label pictures | Three equal cards | `ResultView`, `ProductPicture` | `CriterionOut` | None | Done | Browser |
@@ -43,9 +43,9 @@
 | Conflict | Decision |
 |---|---|
 | The brief wants a Public user account; the review wants no login | The brief. Both features need a login (ADR 0015) |
-| The brief wants the top three; the review says never pad | Up to three defensible matches. Others are listed as considered, with reasons |
+| The brief wants the top three; the first review said never pad | The brief. Always three, with honest labels (ADR 0016) |
 | The review shows "Talk to an officer"; no contact exists | Hidden until `CONTACT_EMAIL` or `CONTACT_PHONE` is set. Nothing is invented |
-| "Partial" with nothing met; "alternative" with the main purpose missed | See [ADR 0012](architecture_decisions/0012-honest-match-classes-and-editable-needs.md) |
+| "Partial" with nothing met; "alternative" with the main purpose missed | Both labels replaced. See [ADR 0016](architecture_decisions/0016-always-three-with-honest-labels.md) |
 | Inspection order: validate, then scan | Kept. Validation runs in a separate process, because the file is not yet scanned |
 
 ## Needs a product or governance decision

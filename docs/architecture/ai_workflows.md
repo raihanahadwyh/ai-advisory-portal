@@ -32,10 +32,9 @@ flowchart TD
     A[language] --> B[understand]
     B -->|unsuitable| R[refuse]
     B -->|too vague, first time| Q[clarify]
-    B -->|purpose not in catalogue| N[no match]
     B --> C["rank_products (code only)"]
     C --> D[explain]
-    D --> Z[exact, partial, alternative]
+    D --> Z["three products: best match, alternative or related option"]
     Q -.->|reply| B
     Z -.->|"user corrects needs (no AI)"| C
 ```

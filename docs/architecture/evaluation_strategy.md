@@ -4,7 +4,7 @@
 |---|---|---|
 | Automated tests | Rules, permissions, failure handling. Uses a scripted model | `pytest` |
 | Document evaluation | Outcome, language and pages on 33 real questions | `python -m app.cli eval --show` |
-| Recommendation evaluation | Outcome, first product, exact or partial on 30 needs | `python -m app.cli eval-recommend --show` |
+| Recommendation evaluation | Outcome, first product, three products, and whether everything is met, on 38 needs | `python -m app.cli eval-recommend --show` |
 | Human review | Whether each sentence is true | Read the answers against the cited pages |
 
 Each layer catches faults the others miss. The first recommendation run passed every automatic check on its reasons, yet reading them exposed two false sentences.

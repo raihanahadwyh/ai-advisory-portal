@@ -68,7 +68,7 @@ export interface Answer {
   verified: boolean
 }
 
-export type MatchClass = 'exact' | 'partial' | 'alternative' | 'excluded'
+export type MatchClass = 'best' | 'alternative' | 'related'
 export type CheckResult = 'met' | 'not_met' | 'unknown'
 export interface Needs {
   tags: string[]
@@ -83,14 +83,16 @@ export interface Needs {
   preferences: string[]
   unsupported: string[]
   assumed: string[]
+  purpose: 'known' | 'not_covered' | 'unclear'
 }
 export interface Product {
   id: string
   name: string
   category: string
   match: MatchClass
-  headline: string
+  count: string
   reason: string
+  gap: string | null
   criteria: { label: string; result: CheckResult; detail: string; preferred: boolean }[]
   price: string
   lead_time_weeks: number
@@ -112,10 +114,9 @@ export interface Recommendation {
   requirements: Requirement[]
   needs: Needs | null
   products: Product[]
-  considered: { id: string; name: string; category: string; reason: string }[]
   explanation: { kind: string; text: string }[]
   relaxed: Needs | null
-  not_checked: string[]
+  relaxed_without: string[]
   quick_replies: { key: string; label: string }[]
 }
 

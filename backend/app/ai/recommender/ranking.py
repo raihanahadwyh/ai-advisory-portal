@@ -1,25 +1,32 @@
-"""Decides which products match and in what order. No AI here: the same needs always give the same result.
+"""Decides which three products to show and in what order. No AI here: the same needs always give the same result.
 
-Each condition is checked against the catalogue and is met, not met or unknown.
-Unknown is never counted as met. The checks then decide the class:
+Each condition is checked against the catalogue and is met, not met or unknown. Unknown is never counted as met.
+Every product is ranked, so there are always three. The label says how good each one really is:
 
-- exact: every mandatory condition is met.
-- partial: designed for at least one purpose asked for, with a gap elsewhere.
-- alternative: made for a nearby purpose, but meets a condition that most of the catalogue does not.
-- excluded: anything else. It is never recommended, whatever its score.
-
-Scores only order products inside a class.
+- best: the first product, if it is made for the purpose.
+- alternative: also made for the purpose, but ranked lower.
+- related: not made for the purpose. It is only among the closest, and is never called a match.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 from app.ai.recommender.catalogue import NeedTag, Product
+from app.ai.recommender.description import describes
 
 TOP = 3
+SOFTWARE = "Software"  # the catalogue's category. It has no load, battery or lift use
+
+# Where to look next for the purposes that have fewer than two related products in product_tags.json.
+NEARBY = {
+    NeedTag.EQUIPMENT_INSPECTION: {NeedTag.OUTDOOR_PATROL},  # it also has a thermal camera
+    NeedTag.REMOTE_CONSULTATION: {NeedTag.SELF_SERVICE_INFORMATION},
+    NeedTag.DOCUMENT_DIGITISATION: {NeedTag.QUEUE_MANAGEMENT, NeedTag.SELF_SERVICE_INFORMATION},
+    NeedTag.EDUCATION: {NeedTag.SELF_SERVICE_INFORMATION, NeedTag.VIRTUAL_ASSISTANT},
+}
 
 
 class Requirement(StrEnum):
@@ -31,7 +38,7 @@ class Requirement(StrEnum):
     LANGUAGES = "languages"
     BUDGET = "budget"
     LEAD_TIME = "lead_time"
-    UNSUPPORTED = "unsupported"  # asked for, but the catalogue has no such information
+    UNSUPPORTED = "unsupported"  # has no column of its own, so it is looked up in the product description
 
 
 class Result(StrEnum):
@@ -41,10 +48,9 @@ class Result(StrEnum):
 
 
 class MatchClass(StrEnum):
-    EXACT = "exact"
-    PARTIAL = "partial"
+    BEST = "best"
     ALTERNATIVE = "alternative"
-    EXCLUDED = "excluded"
+    RELATED = "related"
 
 
 class Conditions(BaseModel):
@@ -72,6 +78,9 @@ class Needs(Conditions):
     """Conditions plus what was only inferred. An assumption is shown, but not checked until the user confirms it."""
 
     assumed: list[Requirement] = []
+    # not_covered: the catalogue has nothing for it, and the tags are only the nearest purposes.
+    # unclear: still not known after one question.
+    purpose: Literal["known", "not_covered", "unclear"] = "known"
 
 
 @dataclass(frozen=True)
@@ -103,14 +112,9 @@ class Criterion:
 class Match:
     product: Product
     criteria: list[Criterion]
-    match: MatchClass = MatchClass.EXCLUDED
+    distance: int  # from the purpose: 0 is made for it, 3 is unrelated
     score: float = 0
-    # Conditions that this product meets and most of the catalogue does not
-    distinctive: list[Requirement] = field(default_factory=list)
-
-    @property
-    def exact(self) -> bool:
-        return self.match == MatchClass.EXACT
+    match: MatchClass = MatchClass.RELATED
 
     @property
     def mandatory(self) -> list[Criterion]:
@@ -127,24 +131,18 @@ class Match:
 
 
 def rank(products: list[Product], needs: Needs, weights: Weights | None = None) -> list[Match]:
-    """Every related product, classified, best first. Products for unrelated purposes are left out."""
+    """Every product, best first. The first three are shown.
+
+    Order: made for the purpose, how near its purpose is, fewest gaps, then the score.
+    """
     weights = weights or Weights()
-    related = [p for p in products if set(needs.tags) & {*p.primary_tags, *p.related_tags}]
-    if not related:
-        return []
-    dearest = max(p.price_max for p in related)
-    slowest = max(p.lead_time_weeks for p in related)
-    common = _met_by_most(products, needs)
+    dearest = max(p.price_max for p in products)
+    slowest = max(p.lead_time_weeks for p in products)
     matches = []
-    for product in related:
-        match = Match(product, check(product, needs))
-        match.distinctive = [
-            c.requirement
-            for c in match.mandatory
-            if c.met and c.requirement not in {Requirement.PURPOSE, Requirement.BUDGET, Requirement.LEAD_TIME, *common}
-        ]
-        match.match = classify(match)
+    for product in products:
+        match = Match(product, check(product, needs), distance(product, needs.tags))
         covered = [1 if t in product.primary_tags else 0.4 if t in product.related_tags else 0 for t in needs.tags]
+        covered = covered or [0]
         wishes = [c.met for c in match.criteria if c.preferred]
         match.score = round(
             weights.purpose * (max(covered) if needs.any_purpose else sum(covered) / len(covered))
@@ -154,46 +152,39 @@ def rank(products: list[Product], needs: Needs, weights: Weights | None = None) 
             2,
         )
         matches.append(match)
-    order = list(MatchClass)
-    matches.sort(key=lambda m: (order.index(m.match), m.gaps, -m.score, m.product.id))
+    # An assumption is not counted as a gap, but a product that already fits it goes first.
+    doubts = {p.id: sum(_conditions(p, needs).get(r) == Result.NOT_MET for r in needs.assumed) for p in products}
+    matches.sort(key=lambda m: (not m.serves_purpose, m.distance, m.gaps, doubts[m.product.id], -m.score, m.product.id))
+    for position, match in enumerate(matches):
+        if match.serves_purpose:
+            match.match = MatchClass.ALTERNATIVE if position else MatchClass.BEST
     return matches
 
 
-def classify(match: Match) -> MatchClass:
-    if all(c.met for c in match.mandatory):
-        return MatchClass.EXACT
-    if match.serves_purpose:
-        return MatchClass.PARTIAL
-    # A low price or indoor use says little about fit, because most products have it.
-    return MatchClass.ALTERNATIVE if match.distinctive else MatchClass.EXCLUDED
-
-
-def recommended(matches: list[Match]) -> list[Match]:
-    """At most TOP. The list is never padded with excluded products."""
-    return [m for m in matches if m.match != MatchClass.EXCLUDED][:TOP]
-
-
-def impossible(products: list[Product], needs: Needs) -> list[Criterion]:
-    """Mandatory conditions that nothing in the whole catalogue meets, whatever its purpose."""
-    checked = [check(p, needs) for p in products]
-    return [
-        row[0]
-        for row in zip(*(_keyed(c) for c in checked), strict=True)
-        if row[0].requirement not in (Requirement.PURPOSE, Requirement.UNSUPPORTED)
-        and all(c.result == Result.NOT_MET for c in row)
-    ]
+def distance(product: Product, tags: list[NeedTag]) -> int:
+    asked, near = set(tags), {n for t in tags for n in NEARBY.get(t, ())}
+    made_for = set(product.primary_tags)
+    return 0 if asked & made_for else 1 if asked & set(product.related_tags) else 2 if near & made_for else 3
 
 
 def check(product: Product, needs: Needs) -> list[Criterion]:
     """One result for each stated or confirmed condition."""
-    purposes = [tuple(needs.tags)] if needs.any_purpose else [(tag,) for tag in needs.tags]
-    criteria = [
-        Criterion(Requirement.PURPOSE, _known(bool(set(tags) & set(product.primary_tags))), tags) for tags in purposes
-    ]
+    if needs.purpose != "known":
+        fits = Result.NOT_MET if needs.purpose == "not_covered" else Result.UNKNOWN
+        criteria = [Criterion(Requirement.PURPOSE, fits)]
+    else:
+        purposes = [tuple(needs.tags)] if needs.any_purpose else [(tag,) for tag in needs.tags]
+        criteria = [
+            Criterion(Requirement.PURPOSE, _known(bool(set(tags) & set(product.primary_tags))), tags)
+            for tags in purposes
+        ]
     for requirement, result in _conditions(product, needs).items():
         if requirement not in needs.assumed:
             criteria.append(Criterion(requirement, result, preferred=requirement in needs.preferences))
-    criteria += [Criterion(Requirement.UNSUPPORTED, Result.UNKNOWN, phrase=p) for p in needs.unsupported]
+    for phrase in needs.unsupported:
+        # A description that is silent does not mean that the product lacks it.
+        found = Result.MET if describes(product.use_case, phrase) else Result.UNKNOWN
+        criteria.append(Criterion(Requirement.UNSUPPORTED, found, phrase=phrase))
     return criteria
 
 
@@ -223,12 +214,3 @@ def _conditions(product: Product, needs: Needs) -> dict[Requirement, Result]:
 
 def _known(passed: bool) -> Result:
     return Result.MET if passed else Result.NOT_MET
-
-
-def _keyed(criteria: list[Criterion]) -> list[Criterion]:
-    return sorted(criteria, key=lambda c: (c.requirement, c.tags, c.phrase))
-
-
-def _met_by_most(products: list[Product], needs: Needs) -> set[Requirement]:
-    results = [_conditions(p, needs) for p in products]
-    return {r for r in Requirement if sum(x.get(r) == Result.MET for x in results) * 2 > len(products)}
