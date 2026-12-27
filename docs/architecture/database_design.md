@@ -25,7 +25,7 @@ erDiagram
 | `size_bytes`, `page_count` | Shown to the admin |
 | `status`, `stage` | See the status flow. `stage` is the step running now |
 | `error_code`, `error`, `warning` | A code that the interface words in either language, and details for administrators |
-| `classification` | `terbuka` or `terhad`: who may search it |
+| `classification` | `terbuka`. `terhad` only on entries from before 28 December that nobody has confirmed as open; they are never used |
 | `issuer`, `version` | Shown beside each citation |
 | `superseded_at` | When set, the document is never searched |
 | `sanitised_name` | The copy without active content, if one was needed |

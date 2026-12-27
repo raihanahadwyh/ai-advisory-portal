@@ -34,16 +34,9 @@ APPROVED_STATUSES = (
 
 
 class Classification(StrEnum):
-    """Who may search a document. Anything classified higher must not be uploaded at all."""
-
-    TERBUKA = "terbuka"  # open: every signed-in account
-    TERHAD = "terhad"  # restricted: administrators only
-
-
-ALLOWED_CLASSIFICATIONS: dict[Role, tuple[Classification, ...]] = {
-    Role.ADMIN: (Classification.TERBUKA, Classification.TERHAD),
-    Role.PUBLIC: (Classification.TERBUKA,),
-}
+    TERBUKA = "terbuka"  # open. Only these are accepted, searched or sent to the AI provider
+    # Documents stored before 28 December that nobody has confirmed as open. They are kept, but never used.
+    TERHAD = "terhad"
 
 
 class ExtractionMethod(StrEnum):

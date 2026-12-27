@@ -1,6 +1,6 @@
 # Security Note: from prototype to a real ministry
 
-**Today** the portal checks roles on the server, limits documents by classification before search, inspects every upload, masks IC numbers, phone numbers and emails, and records each AI request. It is **not** ready for real government data. These are the changes needed.
+**Today** the portal checks roles on the server, accepts only open (Terbuka) documents, inspects every upload, masks IC numbers, phone numbers and emails, and records each AI request. It is **not** ready for real government data. These are the changes needed.
 
 ## 1. Data residency
 - **Gap:** questions and passages go to Google Gemini. Google says it uses free-tier content to improve its products.
@@ -9,14 +9,14 @@
 - Keep the database, PDFs and backups encrypted in approved hosting.
 
 ## 2. Access control
-- **Now:** Terbuka and Terhad documents. A forbidden passage never reaches the model.
+- **Now:** only open (Terbuka) documents. An administrator confirms this for each upload; the portal cannot detect a marking by itself. No other document is indexed, searched or sent to the AI.
 - **Gap:** shared demo accounts with passwords only.
 - Government single sign-on with multi-factor login and named accounts. Remove access when staff leave.
 - Limit documents by department. Separate the uploader, the approver and the log auditor.
 - Give the application a database account that cannot change tables or delete audit records.
 
 ## 3. Audit trail
-- **Now:** each request with its user, time, sources, model and outcome. Each inspection, review, classification change and export.
+- **Now:** each request with its user, time, sources, model and outcome. Each inspection, review, confirmation and export.
 - **Gap:** anyone controlling the database can alter the records. Send them to the ministry's monitoring system in append-only form.
 
 ## 4. Personal data

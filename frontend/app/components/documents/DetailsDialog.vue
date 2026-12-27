@@ -7,12 +7,12 @@ const { moment } = useDates()
 const dialog = useTemplateRef<HTMLDialogElement>('dialog')
 const document = ref<PortalDocument>()
 const events = ref<AuditEvent[]>() // set when the history is shown, not the form
-const form = reactive({ name: '', issuer: '', version: '', classification: 'terhad' })
+const form = reactive({ name: '', issuer: '', version: '', open: false })
 
 function edit(d: PortalDocument) {
   document.value = d
   events.value = undefined
-  Object.assign(form, { name: d.name, issuer: d.issuer ?? '', version: d.version ?? '', classification: d.classification })
+  Object.assign(form, { name: d.name, issuer: d.issuer ?? '', version: d.version ?? '', open: false })
   dialog.value!.showModal()
 }
 async function history(d: PortalDocument) {
@@ -22,7 +22,7 @@ async function history(d: PortalDocument) {
 }
 defineExpose({ edit, history })
 function save() {
-  emit('save', document.value!, { ...form, issuer: form.issuer.trim() || null, version: form.version.trim() || null })
+  emit('save', document.value!, { name: form.name, issuer: form.issuer.trim() || null, version: form.version.trim() || null, ...(form.open ? { classification: 'terbuka' } : {}) })
   dialog.value!.close()
 }
 const words = (code: string) => code.replaceAll('_', ' ')
@@ -43,10 +43,8 @@ const detail = (d: Record<string, unknown>) => Object.entries(d).filter(([, v]) 
         <label>{{ t('docs.name') }}<input v-model="form.name" required maxlength="200"></label>
         <label>{{ t('docs.issuer') }}<input v-model="form.issuer" maxlength="200"></label>
         <label>{{ t('docs.version') }}<input v-model="form.version" maxlength="50"></label>
-        <fieldset>
-          <legend>{{ t('docs.class') }}</legend>
-          <label v-for="c in (['terhad', 'terbuka'] as const)" :key="c" class="choice"><input v-model="form.classification" type="radio" name="class" :value="c"><span>{{ t(`docs.class.${c}`) }}</span></label>
-        </fieldset>
+        <!-- Only for documents from before the portal accepted open ones only -->
+        <label v-if="document.classification === 'terhad'" class="choice"><input v-model="form.open" type="checkbox"><span>{{ t('docs.open.confirm') }}</span></label>
         <footer><button type="button" @click="dialog!.close()">{{ t('cancel') }}</button><button class="primary">{{ t('save') }}</button></footer>
       </form>
     </template>

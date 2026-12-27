@@ -11,6 +11,7 @@ from app.api.deps import Db
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.logging import RequestLogMiddleware, configure_logging
+from app.core.upload_limit import UploadLimitMiddleware
 from app.database.session import new_session
 from app.schemas.api import HealthOut
 from app.services.documents import fail_interrupted, mark_outdated, retry_quarantined
@@ -52,7 +53,8 @@ def create_app() -> FastAPI:
         openapi_url=None if production else "/api/openapi.json",
         redoc_url=None,
     )
-    app.add_middleware(RequestLogMiddleware)
+    app.add_middleware(UploadLimitMiddleware)
+    app.add_middleware(RequestLogMiddleware)  # added last, so it runs first and logs refused uploads too
     install_error_handlers(app)
     app.include_router(auth.router)
     app.include_router(documents.router)

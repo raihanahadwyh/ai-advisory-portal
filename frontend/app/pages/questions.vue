@@ -62,7 +62,7 @@ function clearAll() {
       <summary>{{ t('ask.documents') }}: {{ chosen.length === documents.length ? t('ask.documents.all', { n: documents.length }) : t('ask.documents.some', { n: chosen.length, total: documents.length }) }}</summary>
       <fieldset>
         <legend class="sr">{{ t('ask.documents') }}</legend>
-        <label v-for="d in documents" :key="d.id" class="choice"><input v-model="chosen" type="checkbox" :value="d.id" :disabled="chosen.length === 1 && chosen[0] === d.id"><span>{{ d.name }}<span class="hint"> {{ [d.issuer, d.version].filter(Boolean).join(', ') }}<template v-if="d.restricted">, {{ t('ask.restricted') }}</template></span></span></label>
+        <label v-for="d in documents" :key="d.id" class="choice"><input v-model="chosen" type="checkbox" :value="d.id" :disabled="chosen.length === 1 && chosen[0] === d.id"><span>{{ d.name }}<span class="hint"> {{ [d.issuer, d.version].filter(Boolean).join(', ') }}</span></span></label>
       </fieldset>
     </details>
     <p v-else-if="documents" class="notice warn">{{ t('ask.documents.none') }}</p>

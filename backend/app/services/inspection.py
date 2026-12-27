@@ -80,9 +80,11 @@ def _validate(db: Session, document: Document, path: Path) -> dict:
         if hashlib.file_digest(stream, "sha256").hexdigest() != document.sha256:
             raise Stopped(DocumentStatus.REJECTED, "file_changed")
     report = sandbox.inspect(path)
-    if not 0 < report["pages"] <= settings.max_pages:
+    document.page_count = report["pages"]  # kept even if it is too many, because the message states it
+    if report["pages"] > settings.max_pages:
         raise Stopped(DocumentStatus.REJECTED, "page_limit", pages=report["pages"])
-    document.page_count = report["pages"]
+    if report["pages"] == 0:
+        raise Stopped(DocumentStatus.REJECTED, "damaged")
     audit.record(
         db, "file_validated", "passed", document,
         type="application/pdf", pages=report["pages"], size_bytes=document.size_bytes, parser=active_content.VERSION,

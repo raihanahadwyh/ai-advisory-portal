@@ -9,10 +9,11 @@ For what a ministry would still need, see the [security note](../SECURITY_NOTE.m
 | Password guessing | Argon2; five failures block an email for five minutes | Yes |
 | Weak setup | Refuses to start with placeholder secrets | Yes |
 | Harmful upload | Quarantine; ClamAV on the file and on each attachment; scripts and attachments removed from a copy; PDFs opened in a separate process with limits and no secrets | Yes, also with the real ClamAV engine |
+| Oversized upload filling the disk | Refused from its stated length before it is stored, then measured again. The browser checks first | Yes, with a 301 MB file |
 | Scanner missing, slow or over its limits | The document stays in quarantine. A database rule also refuses "searchable" without an approval | Yes, eight kinds of failure |
 | Database injection | Bound parameters only; the model never writes SQL | By design |
 | Orders to an AI hidden in a PDF | Text, OCR, metadata, notes, bookmarks and names are checked; a person decides. Checked again before the model reads. Passages are marked as untrusted data; the model has no tools | Yes. Unknown wording can still pass the pattern check |
-| Reading a document without permission | Terbuka or Terhad, applied in the search query before the model sees anything. Lists, files and citations follow the same rule | Yes, for each role |
+| Restricted text reaching the AI provider | Only open (Terbuka) documents are accepted, with a confirmation for each upload that the backend also requires. An older unconfirmed document is not indexed, listed, opened or searched by either role | Yes. The marking on the page itself cannot be checked |
 | One user using up the AI quota, or continuing another user's request | Login for both features and a limit for each account. A request continues only for the user who made it | Yes |
 | Invented facts | Each statement needs a quote that is really in the passage; figures must match; a second model call checks support | Yes. A model check can also be wrong |
 | Unsuitable product shown as suitable | Classes come from rules; unknown never counts as met; no padding to three | Yes, for every purpose in the catalogue |

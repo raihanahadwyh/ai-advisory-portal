@@ -36,8 +36,8 @@ You need Docker with Compose, about 6 GB of memory for Docker (the malware scann
 | Account | Can do |
 |---|---|
 | Nobody logged in | Find a solution |
-| Public (`PUBLIC_EMAIL`) | Ask questions of documents classified Terbuka (open), and get recommendations |
-| Admin (`ADMIN_EMAIL`) | The same, plus upload, review, classify, supersede and delete documents, and read the query log |
+| Public (`PUBLIC_EMAIL`) | Ask questions of the documents, and get recommendations |
+| Admin (`ADMIN_EMAIL`) | The same, plus upload, review, supersede and delete documents, and read the query log |
 
 ### Malware scanner
 
@@ -47,7 +47,7 @@ If documents stay in quarantine, run `docker compose ps` and `docker compose log
 
 ### Upgrading from an earlier version
 
-Run `docker compose up --build`. The database updates itself. Documents from before go back to quarantine, are inspected, and become searchable again without using AI quota. Those the portal does not recognise start as Terhad, so an administrator must open them for the public account.
+Run `docker compose up --build`. The database updates itself. Documents from before go back to quarantine, are inspected, and become searchable again without using AI quota. Except for the four official files, a document from an early version may show "Not confirmed as Terbuka". It is not used until an administrator confirms it under **Edit details**.
 
 If you change `POSTGRES_PASSWORD` later, run `docker compose down -v` first. **This deletes all stored data.**
 
@@ -97,7 +97,7 @@ The PDFs are not in this repository because they are marked "all rights reserved
 docker compose exec backend python -m app.cli index
 ```
 
-**Or in the browser:** sign in as Admin, open **Dokumen** (Documents) and upload them. The largest is 252 MB. The portal recognises the four official files by their content and fills in the issuer, year and classification.
+**Or in the browser:** sign in as Admin, open **Dokumen** (Documents) and upload them. Only open (Terbuka) documents are accepted, so tick the box to confirm. The limit is 300 MB and 1,000 pages; the largest of these is 252 MB. The portal recognises the four official files by their content and fills in the issuer and year.
 
 The command waits for the malware scanner, then inspects and indexes each file. Indexing takes about 10 minutes, because it is paced to stay within the free per-minute limit. If it stops at a limit, run it again later and it continues.
 

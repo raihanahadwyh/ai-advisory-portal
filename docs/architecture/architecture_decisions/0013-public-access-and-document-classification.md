@@ -1,6 +1,6 @@
 # ADR 0013: Public recommendations, and access applied before retrieval
 
-**Status:** Partly replaced by [ADR 0015](0015-two-roles-and-login-for-both-features.md). Use without login, visitors and the officer account are gone. The classification rules are in use. **Date:** 28 December 2026
+**Status:** Partly replaced by [ADR 0015](0015-two-roles-and-login-for-both-features.md). Use without login, visitors and the officer account are gone. The two classifications were replaced by [ADR 0017](0017-open-documents-only.md). Applying the document list before the search is in use. **Date:** 28 December 2026
 
 ## Decisions
 - **Find a Solution needs no login.** Everything else does, checked by the backend for each route.

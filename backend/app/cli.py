@@ -19,7 +19,7 @@ from app.ai.recommender.ranking import MatchClass
 from app.ai.workflow import Trace
 from app.core.config import REPO_ROOT, get_settings
 from app.core.errors import AppError
-from app.database.models import Classification, Document, DocumentChunk, DocumentStatus, User
+from app.database.models import Document, DocumentChunk, DocumentStatus, User
 from app.database.session import new_session
 from app.services.documents import (
     chunk_progress,
@@ -45,7 +45,7 @@ def index(folder: Path) -> int:
         for path in files:
             try:
                 with path.open("rb") as stream:
-                    document = store_upload(db, stream, path.name, None, admin)
+                    document = store_upload(db, stream, path.name, None, admin, only_official=True)
                 print(f"Added to quarantine: {document.name}")
             except AppError as exc:
                 print(f"{path.name}: {exc.message}")
@@ -112,7 +112,7 @@ def evaluate(pause: float, only: str | None, show: bool) -> int:
     print(f"{settings.llm_model}, {settings.embedding_model}, question set {data['version']}\n")
 
     with new_session() as db:
-        documents = readable_documents(db, tuple(Classification))
+        documents = readable_documents(db)
         ids = {d.sha256: d.id for d in documents}
         if missing := [name for name, sha in data["documents"].items() if sha not in ids]:
             print(f"Not indexed, so results would be meaningless: {', '.join(missing)}")

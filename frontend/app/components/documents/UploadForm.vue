@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Failure } from '~/composables/errorMessage'
-import type { Classification } from '~/types/api'
 
 const emit = defineEmits<{ started: []; uploaded: [name: string] }>()
 const { t } = useLanguage()
@@ -9,27 +8,42 @@ const failureText = useFailureText()
 const file = ref<File>()
 const input = useTemplateRef<HTMLInputElement>('input')
 const over = ref(false)
+const MB = 1024 * 1024
 const name = ref('')
 const issuer = ref('')
 const version = ref('')
-const classification = ref<Classification>('terhad') // the stricter one, until someone decides otherwise
+const open = ref(false) // a person must confirm it for each file, because the portal cannot tell
 const progress = ref<number>()
 const failure = ref<Failure>()
+/** The first sentence says what is wrong, and is shown in bold. */
+const message = computed(() => failureText(failure.value).match(/^(.+?[.!?])(?:\s+(.*))?$/s))
 
-function choose(files: FileList | null | undefined) {
+/** Checked again by the backend. Here it saves the wait for an upload that would fail. */
+async function problem(chosen: File): Promise<Failure | undefined> {
+  if (!chosen.name.toLowerCase().endsWith('.pdf')) return { code: 'not_a_pdf' }
+  const max = service.value?.max_upload_mb ?? 300
+  // Rounded up, so that the size never looks equal to the maximum.
+  if (chosen.size > max * MB) return { code: 'too_large', details: { mb: Math.ceil(chosen.size / MB * 10) / 10, max } }
+  if (await chosen.slice(0, 5).text() !== '%PDF-') return { code: 'not_a_pdf' } // renamed from another type
+}
+async function choose(files: FileList | null | undefined) {
   over.value = false
   const chosen = files?.[0]
   if (!chosen || progress.value !== undefined) return
-  failure.value = undefined
-  if (!chosen.name.toLowerCase().endsWith('.pdf')) failure.value = { code: 'not_a_pdf' }
-  else if (service.value && chosen.size > service.value.max_upload_mb * 1024 * 1024) failure.value = { code: 'too_large' }
-  else file.value = chosen
+  open.value = false
+  failure.value = await problem(chosen)
+  file.value = failure.value ? undefined : chosen
+  input.value!.value = '' // so that choosing the same file again is noticed
 }
 function upload() {
   if (!file.value) return
+  if (!open.value) {
+    failure.value = { code: 'not_confirmed_open' }
+    return
+  }
   const body = new FormData()
   body.append('file', file.value)
-  body.append('classification', classification.value)
+  body.append('confirmed_open', 'true')
   for (const [key, value] of [['name', name.value], ['issuer', issuer.value], ['version', version.value]] as const) if (value.trim()) body.append(key, value.trim())
   const shown = name.value.trim() || file.value.name
   failure.value = undefined
@@ -47,12 +61,13 @@ function upload() {
       return
     }
     file.value = undefined
-    name.value = issuer.value = version.value = input.value!.value = ''
+    name.value = issuer.value = version.value = ''
+    open.value = false
     emit('uploaded', shown)
   }
   request.send(body)
 }
-const size = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
+const size = (bytes: number) => `${(bytes / MB).toFixed(1)} MB`
 </script>
 
 <template>
@@ -63,19 +78,16 @@ const size = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`
       <p v-if="file"><strong>{{ file.name }}</strong> <span class="number">({{ size(file.size) }})</span></p>
       <p v-else>{{ t('docs.drop') }}</p>
       <label for="file" class="button compact">{{ t('docs.choose') }}</label>
-      <p id="file-limit" class="hint">{{ t('docs.limit', { mb: service?.max_upload_mb ?? '…', pages: service?.max_pages ?? '…' }) }}</p>
+      <p id="file-limit" class="hint">{{ t('docs.limit', { mb: service?.max_upload_mb ?? '…', pages: service?.max_pages.toLocaleString('en') ?? '…' }) }}</p>
     </div>
     <div class="fields">
       <label>{{ t('docs.name') }} <span class="hint">({{ t('optional') }})</span><input v-model="name" maxlength="200"></label>
       <label>{{ t('docs.issuer') }} <span class="hint">({{ t('optional') }})</span><input v-model="issuer" maxlength="200"></label>
       <label>{{ t('docs.version') }} <span class="hint">({{ t('optional') }})</span><input v-model="version" maxlength="50"></label>
     </div>
-    <fieldset>
-      <legend>{{ t('docs.class') }}</legend>
-      <label v-for="c in (['terhad', 'terbuka'] as const)" :key="c" class="choice"><input v-model="classification" type="radio" name="classification" :value="c"><span>{{ t(`docs.class.${c}`) }}</span></label>
-    </fieldset>
-    <p class="warning"><strong>{{ t('docs.class.note') }}</strong></p>
-    <p v-if="failure" class="notice bad" role="alert">{{ failureText(failure) }}</p>
+    <p><strong>{{ t('docs.open.lead') }}</strong> {{ t('docs.open.rest') }}</p>
+    <label class="choice"><input v-model="open" type="checkbox" aria-required="true" :disabled="progress !== undefined"><span>{{ t('docs.open.confirm') }}</span></label>
+    <p v-if="message" class="notice bad" role="alert"><strong>{{ message[1] }}</strong> {{ message[2] }}</p>
     <div class="send">
       <button class="primary" :disabled="!file || progress !== undefined">{{ t('docs.send') }}</button>
       <template v-if="progress !== undefined"><progress :value="progress" max="100" :aria-label="t('docs.upload')" /><span role="status" class="number">{{ t('docs.sending', { n: progress }) }}</span></template>

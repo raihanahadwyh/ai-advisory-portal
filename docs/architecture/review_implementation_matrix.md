@@ -53,7 +53,7 @@
 | Decision | Value used now |
 |---|---|
 | Log retention | 90 days, shown as a proposal |
-| Who may classify, and what each class allows | Administrators. Terbuka: all accounts. Terhad: administrators |
+| Which classifications are accepted | Terbuka only ([ADR 0017](architecture_decisions/0017-open-documents-only.md)) |
 | Whether uploader and approver must differ | One administrator may do both. Each step is recorded |
 | Contact details | None |
 | Whether the free Gemini plan is acceptable | Named on the privacy page. Not suitable for confidential documents |

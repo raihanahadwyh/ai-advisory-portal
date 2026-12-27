@@ -8,6 +8,7 @@ const { t } = useLanguage()
 useHead({ title: () => t('docs.title') })
 const { day } = useDates()
 const failureText = useFailureText()
+const service = useService()
 const documents = ref<PortalDocument[]>()
 const failure = ref<Failure>()
 const received = ref('')
@@ -18,9 +19,12 @@ const menu = ref<number>() // the open "More" menu
 
 const inReview = computed(() => documents.value?.filter((d) => d.status === 'review') ?? [])
 const working = (d: PortalDocument) => d.stage !== null || ['sanitising', 'processing'].includes(d.status)
-const waiting = (d: PortalDocument) => d.status === 'quarantined' && (!d.error_code || ['scanner_unavailable', 'interrupted'].includes(d.error_code))
+/** From before only open documents were accepted. Never searched until someone confirms it. */
+const unconfirmed = (d: PortalDocument) => d.classification === 'terhad' && d.status !== 'rejected'
+/** It continues by itself. An approved document is "ready" for a moment before its indexing starts. */
+const waiting = (d: PortalDocument) => (d.status === 'quarantined' && (!d.error_code || ['scanner_unavailable', 'interrupted'].includes(d.error_code))) || (d.status === 'ready' && !d.error_code && !unconfirmed(d))
 /** Only a document that stopped halfway can continue. */
-const canContinue = (d: PortalDocument) => !working(d) && (['failed', 'ready'].includes(d.status) || (d.status === 'quarantined' && !!d.error_code))
+const canContinue = (d: PortalDocument) => !working(d) && !unconfirmed(d) && (['failed', 'ready'].includes(d.status) || (d.status === 'quarantined' && !!d.error_code))
 
 async function load() {
   documents.value = await $fetch<PortalDocument[]>('/api/documents')
@@ -55,7 +59,8 @@ async function decide(d: PortalDocument, decision: 'approve' | 'exclude_pages' |
 }
 function reason(d: PortalDocument): string {
   const key = `code.${d.error_code}`
-  return d.error_code ? (key in en ? t(key as TextKey) : d.error_code) : ''
+  const n = (value: number) => value.toLocaleString('en') // 1,240 in both languages
+  return d.error_code ? (key in en ? t(key as TextKey, { pages: n(d.page_count), max: n(service.value?.max_pages ?? 1000) }) : d.error_code) : ''
 }
 const stage = (d: PortalDocument) => t(d.stage ? (`stage.${d.stage}` as TextKey) : 'stage.waiting')
 /** "3, 7 to 9" */
@@ -111,7 +116,6 @@ onBeforeUnmount(() => {
             <td class="name"><div>
               <strong>{{ d.name }}</strong>
               <span>{{ [d.issuer, d.version].filter(Boolean).join(', ') || t('not.provided') }}</span>
-              <StatusBadge :tone="d.classification === 'terhad' ? 'warn' : 'plain'">{{ d.classification === 'terhad' ? 'Terhad' : 'Terbuka' }}</StatusBadge>
             </div></td>
             <td :data-label="t('docs.pages')" class="number">
               {{ d.page_count || '–' }}
@@ -120,8 +124,10 @@ onBeforeUnmount(() => {
             </td>
             <td :data-label="t('docs.status')" class="status">
               <StatusBadge v-if="d.superseded_at" tone="plain">{{ t('docs.superseded') }}</StatusBadge>
+              <StatusBadge v-else-if="unconfirmed(d)" tone="warn">{{ t('docs.unconfirmed') }}</StatusBadge>
               <StatusBadge v-else :tone="statusTone[d.status]">{{ t(`status.${d.status}`) }}</StatusBadge>
               <span v-if="d.superseded_at">{{ t('docs.superseded.note') }}</span>
+              <span v-else-if="unconfirmed(d)">{{ t('docs.unconfirmed.note') }}</span>
               <span v-if="working(d) || (waiting(d) && !d.error_code)" role="status">{{ stage(d) }}…</span>
               <template v-if="d.stage === 'embedding'"><progress :value="d.chunks_indexed" :max="d.chunks_total || 1" :aria-label="stage(d)" /><span class="number">{{ t('docs.passages', { done: d.chunks_indexed, total: d.chunks_total }) }}</span></template>
               <span v-if="reason(d)">{{ reason(d) }}</span>

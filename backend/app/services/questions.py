@@ -10,7 +10,7 @@ from app.ai.workflow import Trace
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.privacy import mask_identifiers
-from app.database.models import ALLOWED_CLASSIFICATIONS, Classification, Document, User
+from app.database.models import Document, User
 from app.schemas.api import AnswerOut, CitationOut, DocumentRef, PassageOut, StatementOut
 from app.services.documents import readable_documents
 from app.services.query_log import check_rate, logged_request
@@ -20,7 +20,7 @@ def run_workflow(
     db: Session, llm: Llm, embedder: Embedder, question: str, trace: Trace, documents: list[Document]
 ) -> QaState:
     settings = get_settings()
-    # Decided from the reader's role before any search, so a passage they may not read never reaches the model.
+    # Decided before any search, so a passage from a document that is not open never reaches the model.
     scope = Scope(tuple(d.id for d in documents), settings.index_id, settings.min_similarity)
 
     def find(vector, language) -> list[Evidence]:
@@ -36,9 +36,9 @@ def run_workflow(
 def ask(
     db: Session, llm: Llm, embedder: Embedder, user: User, question: str, document_ids: list[int] | None = None
 ) -> AnswerOut:
-    documents = readable_documents(db, ALLOWED_CLASSIFICATIONS[user.role])
+    documents = readable_documents(db)
     if document_ids:
-        # Unknown and forbidden documents are treated alike, so the reply says nothing about them.
+        # Unknown and unavailable documents are treated alike, so the reply says nothing about them.
         documents = [d for d in documents if d.id in document_ids]
         if not documents:
             raise AppError(404, "no_such_document", "The chosen documents are not available.")
@@ -63,8 +63,7 @@ def ask(
 
 
 def reference(document: Document) -> DocumentRef:
-    return DocumentRef(id=document.id, name=document.name, issuer=document.issuer, version=document.version,
-                       restricted=document.classification == Classification.TERHAD)  # fmt: skip
+    return DocumentRef(id=document.id, name=document.name, issuer=document.issuer, version=document.version)
 
 
 def to_answer(state: QaState, documents: list[Document]) -> AnswerOut:

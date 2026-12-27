@@ -1,3 +1,5 @@
+import io
+
 import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
@@ -5,7 +7,8 @@ from sqlalchemy.exc import OperationalError
 from app.ai.ingestion import sandbox
 from app.api.questions import ai_services
 from app.core.config import get_settings
-from app.database.models import AuditEvent, Document, DocumentPage
+from app.core.errors import AppError
+from app.database.models import AuditEvent, Document, DocumentChunk, DocumentPage, User
 from app.database.session import get_db
 from app.main import app
 from app.services import documents as service
@@ -19,7 +22,7 @@ ROUTES = {
     ("GET", URL): ADMIN,
     ("POST", URL): ADMIN,
     ("GET", f"{URL}/searchable"): BOTH,
-    ("GET", f"{URL}/1/file"): BOTH,  # and the classification decides
+    ("GET", f"{URL}/1/file"): BOTH,
     ("GET", f"{URL}/1/pages"): ADMIN,
     ("GET", f"{URL}/1/findings"): ADMIN,
     ("GET", f"{URL}/1/history"): ADMIN,
@@ -32,7 +35,8 @@ ROUTES = {
 
 
 def upload(client, content, filename="AI_Guide.pdf", **data):
-    return client.post(URL, files={"file": (filename, content, "application/pdf")}, data=data)
+    data = {"confirmed_open": "true", **data}
+    return client.post(URL, files={"file": (filename, content)}, data=data)
 
 
 def use(llm):
@@ -71,26 +75,63 @@ def test_upload_is_processed_in_the_background(admin):
     assert [p["pdf_page"] for p in pages] == [1, 2] and "assess the risk" in pages[0]["text"]
 
 
+MB = 1024 * 1024
+
+
 @pytest.mark.parametrize(
-    ("content", "filename", "status"),
+    ("content", "filename", "status", "code"),
     [
-        (b"hello", "notes.txt", 415),
-        (b"hello", "fake.pdf", 415),
-        (b"", "empty.pdf", 415),
-        (b"%PDF-" + b"0" * 1024 * 1024, "big.pdf", 413),
+        (b"hello", "notes.txt", 415, "not_a_pdf"),
+        (b"PK\x03\x04 word/document.xml", "renamed_word_file.pdf", 415, "not_a_pdf"),
+        (b"", "empty.pdf", 415, "not_a_pdf"),
+        (b"%PDF-" + b"0" * MB, "slightly_big.pdf", 413, "too_large"),  # found by measuring the file
+        (b"%PDF-" + b"0" * 2 * MB, "big.pdf", 413, "too_large"),  # refused from the stated length
     ],
 )
-def test_bad_uploads_are_refused_and_leave_nothing_behind(admin, content, filename, status):
-    assert upload(admin, content, filename).status_code == status
+def test_bad_uploads_are_refused_and_leave_nothing_behind(admin, content, filename, status, code):
+    response = upload(admin, content, filename)
+    error = response.json()["error"]
+    assert (response.status_code, error["code"]) == (status, code) and error["request_id"]
     assert admin.get(URL).json() == [] and stored_files() == []
 
 
-def test_duplicate_is_refused_even_when_renamed(admin):
+def test_size_message_has_the_real_size_and_the_maximum(admin):
+    details = upload(admin, b"%PDF-" + b"0" * (2 * MB + 300 * 1024)).json()["error"]["details"]
+    assert details == {"mb": 2.3, "max": 1}
+    # Just over the limit never reads as "1 MB and the maximum is 1 MB".
+    assert upload(admin, b"%PDF-" + b"0" * MB).json()["error"]["details"] == {"mb": 1.1, "max": 1}
+
+
+def test_a_file_exactly_at_the_limit_is_accepted(admin):
+    content = make_pdf([BODY])
+    assert upload(admin, content + b" " * (MB - len(content))).status_code == 202
+
+
+def test_duplicate_is_refused_even_when_renamed_and_names_the_first(admin):
     content = make_pdf([BODY])
     upload(admin, content, name="First")
     response = upload(admin, content, "other.pdf")
-    assert response.status_code == 409 and "First" in response.json()["error"]["message"]
+    error = response.json()["error"]
+    assert (response.status_code, error["code"], error["details"]) == (409, "duplicate", {"title": "First"})
     assert len(stored_files()) == 1
+
+
+@pytest.mark.parametrize("sent", [{}, {"confirmed_open": "false"}, {"classification": "terbuka"}])
+def test_upload_needs_a_confirmation_that_the_document_is_open(admin, sent):
+    """Asked for by the backend too, so calling the API directly is no way round the box."""
+    response = admin.post(URL, files={"file": ("a.pdf", make_pdf([BODY]))}, data=sent)
+    assert response.status_code == 422 and response.json()["error"]["code"] == "not_confirmed_open"
+    assert stored_files() == []
+
+
+def test_command_line_adds_official_documents_only(admin, db, monkeypatch):
+    user = db.scalars(select(User).where(User.role == "admin")).one()
+    content = make_pdf([BODY])
+    with pytest.raises(AppError, match="not an official document"):
+        service.store_upload(db, io.BytesIO(content), "a.pdf", None, user, only_official=True)
+    assert stored_files() == []
+    monkeypatch.setattr(service, "official_details", lambda _: {"issuer": "JDN", "version": "2025"})
+    assert service.store_upload(db, io.BytesIO(content), "a.pdf", None, user, only_official=True).issuer == "JDN"
 
 
 def test_filename_cannot_choose_the_storage_path(admin):
@@ -139,18 +180,19 @@ def test_restart_marks_interrupted_documents(admin, db, status, after):
 # Who may see what
 
 
-def test_classification_decides_who_can_search_open_and_list(client, admin, db, monkeypatch):
-    monkeypatch.setattr(service, "get_embedder", FakeEmbedder)
+def test_unconfirmed_older_document_is_never_used_until_it_is_confirmed(client, admin, db, monkeypatch):
+    """Terhad entries from before 28 December: not listed, opened, searched or sent to the AI provider, by anyone."""
+    embedder = FakeEmbedder()
+    monkeypatch.setattr(service, "get_embedder", lambda: embedder)
     monkeypatch.setattr(get_settings(), "gemini_api_key", "set")
     monkeypatch.setattr(get_settings(), "min_similarity", 0)
-    ids = {}
-    for name, level in (("Open", "terbuka"), ("Closed", "terhad")):
-        ids[name] = upload(admin, make_pdf([f"{name}. {BODY}"]), name=name, classification=level).json()["id"]
-    for role, visible in (("ADMIN", {"Open", "Closed"}), ("PUBLIC", {"Open"})):
+    ids = {n: upload(admin, make_pdf([f"{n}. {BODY}"]), name=n).json()["id"] for n in ("Open", "Closed")}
+    db.get(Document, ids["Closed"]).classification = "terhad"
+    db.commit()
+    for role in ("ADMIN", "PUBLIC"):
         user = sign_in(client, role)
-        assert {d["name"] for d in user.get(f"{URL}/searchable").json()} == visible
-        for name, number in ids.items():
-            assert (user.get(f"{URL}/{number}/file").status_code == 200) == (name in visible)
+        assert [d["name"] for d in user.get(f"{URL}/searchable").json()] == ["Open"]
+        assert [user.get(f"{URL}/{ids[n]}/file").status_code for n in ("Open", "Closed")] == [200, 404]
         llm = FakeLlm(draft(answerable=False))
         app.dependency_overrides[ai_services] = use(llm)
         try:
@@ -160,34 +202,39 @@ def test_classification_decides_who_can_search_open_and_list(client, admin, db, 
             )
         finally:
             app.dependency_overrides.clear()
-        # Neither the model nor the reply may show that a hidden document exists.
-        assert ("Closed." in llm.prompts[1][1]) == ("Closed" in visible)
-        assert {d["name"] for d in body["searched"]} == visible
-        if role == "PUBLIC":
-            assert asked.status_code == 404 and "Closed" not in asked.text
+        assert "Closed." not in llm.prompts[1][1] and [d["name"] for d in body["searched"]] == ["Open"]
+        assert asked.status_code == 404 and "Closed" not in asked.text
+
+    # Reading it again stops before anything is sent for indexing.
+    admin, path = sign_in(client, "ADMIN"), f"{URL}/{ids['Closed']}"
+    admin.post(f"{path}/process", json={"scope": "read"})
+    status = {d["name"]: d["status"] for d in admin.get(URL).json()}
+    assert status == {"Open": "searchable", "Closed": "ready"}
+    assert db.query(DocumentChunk).filter_by(document_id=ids["Closed"]).count() == 0
+
+    assert admin.patch(path, json={"classification": "terhad"}).status_code == 422
+    admin.patch(path, json={"classification": "terbuka"})
+    assert {d["name"] for d in admin.get(f"{URL}/searchable").json()} == {"Open", "Closed"}
+    assert ("classification", "terbuka") in [(e["event"], e["outcome"]) for e in admin.get(f"{path}/history").json()]
 
 
 def test_public_user_calling_upload_directly_stores_nothing(public):
-    response = upload(public, make_pdf([BODY]), classification="terbuka")
+    response = upload(public, make_pdf([BODY]))
     assert response.status_code == 403 and stored_files() == []
-
-
-def test_the_stricter_classification_is_the_default(admin):
-    assert upload(admin, make_pdf([BODY])).json()["classification"] == "terhad"
 
 
 def test_superseded_document_is_listed_but_never_searched(admin, db, monkeypatch):
     monkeypatch.setattr(service, "get_embedder", FakeEmbedder)
     monkeypatch.setattr(get_settings(), "gemini_api_key", "set")
-    document_id = upload(admin, make_pdf([BODY]), classification="terbuka", version="2023", issuer="JDN").json()["id"]
+    document_id = upload(admin, make_pdf([BODY]), version="2023", issuer="JDN").json()["id"]
     assert [d["version"] for d in admin.get(f"{URL}/searchable").json()] == ["2023"]
     changed = admin.patch(f"{URL}/{document_id}", json={"superseded": True, "version": "2023 (old)"}).json()
     assert changed["superseded_at"] and changed["version"] == "2023 (old)" and changed["issuer"] == "JDN"
     assert admin.get(f"{URL}/searchable").json() == [] and len(admin.get(URL).json()) == 1
     history = [(e["event"], e["outcome"]) for e in admin.get(f"{URL}/{document_id}/history").json()]
     assert ("superseded", "yes") in history and ("details_changed", "saved") in history
-    admin.patch(f"{URL}/{document_id}", json={"superseded": False, "classification": "terhad"})
-    assert admin.get(f"{URL}/searchable").json()[0]["restricted"] is True
+    admin.patch(f"{URL}/{document_id}", json={"superseded": False})
+    assert len(admin.get(f"{URL}/searchable").json()) == 1
 
 
 def test_deleting_keeps_the_record_of_what_was_deleted(admin, db):

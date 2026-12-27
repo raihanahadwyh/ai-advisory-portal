@@ -49,7 +49,7 @@ class DocumentChanges(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     issuer: str | None = Field(default=None, max_length=200)
     version: str | None = Field(default=None, max_length=50)
-    classification: Classification | None = None
+    classification: Literal[Classification.TERBUKA] | None = None  # confirms that an older document is open
     superseded: bool | None = None
 
 
@@ -88,7 +88,6 @@ class DocumentRef(BaseModel):
     name: str
     issuer: str | None
     version: str | None
-    restricted: bool
 
 
 class PageOut(BaseModel):

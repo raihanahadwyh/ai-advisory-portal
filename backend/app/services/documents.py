@@ -7,7 +7,6 @@ import re
 import threading
 import time
 import uuid
-from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import BinaryIO
@@ -22,6 +21,7 @@ from app.ai.language import detect_language
 from app.ai.rag.chunking import remove_edge_lines, repeated_edge_lines, split_page
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.upload_limit import too_large
 from app.database.models import (
     Classification,
     Document,
@@ -44,9 +44,13 @@ _ONE_AT_A_TIME = threading.Lock()
 
 def store_upload(
     db: Session, stream: BinaryIO, filename: str, name: str | None, user: User,
-    classification: Classification = Classification.TERHAD, issuer: str | None = None, version: str | None = None,
+    issuer: str | None = None, version: str | None = None, only_official: bool = False,
 ) -> Document:  # fmt: skip
-    """Save the file into quarantine. It is not opened here: only its size, name and first bytes are checked."""
+    """Save the file into quarantine. It is not opened here: only its size, name and first bytes are checked.
+
+    The caller has confirmed that it is open (Terbuka). With only_official, nobody was asked, so anything except the
+    four official documents is refused.
+    """
     settings = get_settings()
     filename = Path(filename.replace("\\", "/")).name[:255]
     if not filename.lower().endswith(".pdf"):
@@ -60,8 +64,10 @@ def store_upload(
         if duplicate := db.scalar(select(Document).where(Document.sha256 == digest)):
             if duplicate.status == DocumentStatus.REJECTED:
                 raise AppError(409, "rejected_before", "This file was rejected earlier. See its entry in the list.")
-            raise AppError(409, "duplicate", f'This file is already stored as "{duplicate.name}".')
+            raise AppError(409, "duplicate", f'It is already stored as "{duplicate.name}".', title=duplicate.name)
         known = official_details(digest)
+        if only_official and not known:
+            raise AppError(422, "not_confirmed_open", "not an official document. Upload it in the portal instead.")
         document = Document(
             name=(name or "").strip()[:200] or name_from_filename(filename),
             original_filename=filename,
@@ -71,7 +77,7 @@ def store_upload(
             page_count=0,
             status=DocumentStatus.QUARANTINED,
             uploaded_by=user.id,
-            classification=known.get("classification", classification),
+            classification=Classification.TERBUKA,
             issuer=(issuer or "").strip()[:200] or known.get("issuer"),
             version=(version or "").strip()[:50] or known.get("version"),
             findings=[],
@@ -84,7 +90,7 @@ def store_upload(
             )
             db.commit()
         except IntegrityError as exc:  # the same file arrived twice at once
-            raise AppError(409, "duplicate", "This file is already stored.") from exc
+            raise AppError(409, "duplicate", "This file is already stored.", title=filename) from exc
     except BaseException:
         path.unlink(missing_ok=True)
         raise
@@ -100,18 +106,20 @@ def official_details(sha256: str) -> dict[str, str]:
 
 
 def _write(stream: BinaryIO, path: Path, max_mb: int) -> tuple[int, str]:
-    size, digest = 0, hashlib.sha256()
-    with path.open("wb") as target:
-        while block := stream.read(_BLOCK):
-            if size == 0 and not block.startswith(b"%PDF-"):
-                raise AppError(415, "not_a_pdf", "The file is not a PDF.")
-            size += len(block)
-            if size > max_mb * _BLOCK:
-                raise AppError(413, "too_large", f"The file is larger than {max_mb} MB.")
-            digest.update(block)
-            target.write(block)
+    size, digest = stream.seek(0, 2), hashlib.sha256()
+    stream.seek(0)
+    if size > max_mb * _BLOCK:
+        raise too_large(size)
     if size == 0:
         raise AppError(415, "not_a_pdf", "The file is empty.")
+    first = True
+    with path.open("wb") as target:
+        while block := stream.read(_BLOCK):
+            if first and not block.startswith(b"%PDF-"):
+                raise AppError(415, "not_a_pdf", "The file is not a PDF.")
+            first = False
+            digest.update(block)
+            target.write(block)
     return size, digest.hexdigest()
 
 
@@ -127,6 +135,9 @@ def process_document(document_id: int, scanner: Scanner | None = None, embedder:
             _add_official_details(document)
             if not inspection.inspect(db, document, scanner):
                 return
+        # Preparing passages sends them to the AI provider, so only open documents get that far.
+        if db.get_one(Document, document_id).classification != Classification.TERBUKA:
+            return
         if _claim(db, document_id, DocumentStatus.READY, DocumentStatus.PROCESSING, "preparing"):
             _index(db, db.get_one(Document, document_id), embedder)
 
@@ -342,14 +353,14 @@ def get_document(db: Session, document_id: int) -> Document:
     return document
 
 
-def readable_documents(db: Session, classifications: Sequence[Classification]) -> list[Document]:
-    """Documents that this reader may search now. Superseded ones are kept, but never used for answers."""
+def readable_documents(db: Session) -> list[Document]:
+    """Documents used for answers: inspected, open and not superseded. The same for both roles."""
     return list(
         db.scalars(
             select(Document)
             .where(
                 Document.status == DocumentStatus.SEARCHABLE,
-                Document.classification.in_(classifications),
+                Document.classification == Classification.TERBUKA,
                 Document.superseded_at.is_(None),
             )
             .order_by(Document.name, Document.id)

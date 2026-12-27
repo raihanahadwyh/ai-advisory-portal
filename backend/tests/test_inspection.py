@@ -38,7 +38,7 @@ def with_ai(monkeypatch):
 
 
 def upload(client, content, name="guide.pdf", **data):
-    response = client.post(URL, files={"file": (name, content)}, data={"classification": "terbuka", **data})
+    response = client.post(URL, files={"file": (name, content)}, data={"confirmed_open": "true", **data})
     assert response.status_code == 202, response.text
     return only(client)
 
@@ -121,7 +121,7 @@ def test_malware_is_rejected_deleted_and_never_indexed(admin, db, scanner):
     assert list(get_settings().storage_dir.glob("*")) == []
     assert events(db, "inspection")[0].details["signature"] == "Eicar-Test-Signature"
     # The same file cannot be tried again, and a rejected one cannot be restarted.
-    again = admin.post(URL, files={"file": ("b.pdf", content)})
+    again = admin.post(URL, files={"file": ("b.pdf", content)}, data={"confirmed_open": "true"})
     assert again.status_code == 409 and again.json()["error"]["code"] == "rejected_before"
     assert admin.post(f"{URL}/{document['id']}/process").status_code == 409
 
@@ -278,6 +278,7 @@ def test_files_that_cannot_be_checked_are_rejected(admin, monkeypatch, content, 
     monkeypatch.setattr(get_settings(), "max_pages", 5)
     document = upload(admin, content)
     assert (document["status"], document["error_code"]) == ("rejected", code)
+    assert document["page_count"] == (6 if code == "page_limit" else 0)  # the message states it
 
 
 def test_file_changed_after_upload_is_rejected(admin, scanner):
@@ -508,8 +509,8 @@ def test_ordinary_guidance_is_not_flagged(words):
 # Later changes keep the protection
 
 
-def test_checking_again_hides_the_document_and_keeps_access_rules(admin, db, scanner):
-    document = upload(admin, make_pdf([BODY]), classification="terhad")
+def test_checking_again_hides_the_document_until_it_passes(admin, db, scanner):
+    document = upload(admin, make_pdf([BODY]))
     path = f"{URL}/{document['id']}"
     scanner.problem = "down"
     admin.post(f"{path}/process", json={"scope": "inspect"})
@@ -517,7 +518,7 @@ def test_checking_again_hides_the_document_and_keeps_access_rules(admin, db, sca
     scanner.problem = None
     for scope in ("inspect", "read"):
         admin.post(f"{path}/process", json={"scope": scope})
-        assert (only(admin)["status"], only(admin)["classification"]) == ("searchable", "terhad")
+        assert only(admin)["status"] == "searchable"
     assert [e.outcome for e in events(db, "started_again")] == ["inspect", "inspect", "read"]
 
 

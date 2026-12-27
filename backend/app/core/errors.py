@@ -13,11 +13,14 @@ log = logging.getLogger("app.error")
 
 
 class AppError(Exception):
-    """An expected failure whose message is safe to show to the user."""
+    """An expected failure whose message is safe to show to the user.
 
-    def __init__(self, status: int, code: str, message: str):
+    The details are values for the interface's own wording, such as the size of the file.
+    """
+
+    def __init__(self, status: int, code: str, message: str, **details: str | float):
         super().__init__(message)
-        self.status, self.code, self.message = status, code, message
+        self.status, self.code, self.message, self.details = status, code, message, details
 
 
 AI_MESSAGES = {
@@ -32,16 +35,22 @@ def ai_failure(code: str) -> AppError:
     return AppError(503, code, AI_MESSAGES[code])
 
 
-def _response(request: Request, status: int, code: str, message: str) -> JSONResponse:
+def _response(request: Request, status: int, code: str, message: str, details: dict | None = None) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None)
     body = {"error": {"code": code, "message": message, "request_id": request_id}}
+    if details:
+        body["error"]["details"] = details
     return JSONResponse(body, status_code=status)
+
+
+def error_response(request: Request, exc: AppError) -> JSONResponse:
+    return _response(request, exc.status, exc.code, exc.message, exc.details)
 
 
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     def app_error(request: Request, exc: AppError):
-        return _response(request, exc.status, exc.code, exc.message)
+        return error_response(request, exc)
 
     @app.exception_handler(StarletteHTTPException)
     def http_error(request: Request, exc: StarletteHTTPException):

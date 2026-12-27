@@ -43,7 +43,7 @@ export interface PortalDocument {
 export interface Finding { page: number | null; place: string; kind: string; ocr: boolean; excerpt: string }
 export interface AuditEvent { created_at: string; actor: string; event: string; outcome: string; details: Record<string, unknown> }
 
-export interface DocumentRef { id: number; name: string; issuer: string | null; version: string | null; restricted: boolean }
+export interface DocumentRef { id: number; name: string; issuer: string | null; version: string | null }
 export interface Citation {
   number: number
   document_id: number

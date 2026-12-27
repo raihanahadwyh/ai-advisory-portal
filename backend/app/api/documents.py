@@ -1,8 +1,7 @@
 """Document management.
 
 Only administrators manage documents. Two routes are for both roles, because everyone must be able to
-choose documents and check a citation: the list of searchable documents, and the file itself. Both
-follow the document's classification.
+choose documents and check a citation: the list of searchable documents, and the file itself.
 """
 
 from typing import Annotated
@@ -14,9 +13,7 @@ from sqlalchemy import select
 from app.api.deps import AdminUser, CurrentUser, Db, require_admin
 from app.core.errors import AppError
 from app.database.models import (
-    ALLOWED_CLASSIFICATIONS,
     AuditEvent,
-    Classification,
     Document,
     DocumentPage,
     ExtractionMethod,
@@ -64,11 +61,14 @@ def upload(
     background: BackgroundTasks,
     file: Annotated[UploadFile, File()],
     name: Annotated[str | None, Form(max_length=200)] = None,
-    classification: Annotated[Classification, Form()] = Classification.TERHAD,
+    confirmed_open: Annotated[bool, Form()] = False,
     issuer: Annotated[str | None, Form(max_length=200)] = None,
     version: Annotated[str | None, Form(max_length=50)] = None,
 ) -> DocumentOut:
-    document = service.store_upload(db, file.file, file.filename or "", name, user, classification, issuer, version)
+    # The portal cannot recognise a classification by itself, so a person must confirm it.
+    if not confirmed_open:
+        raise AppError(422, "not_confirmed_open", "Confirm that the document is Terbuka (open).")
+    document = service.store_upload(db, file.file, file.filename or "", name, user, issuer, version)
     background.add_task(service.process_document, document.id)
     return _out(db, [document])[0]
 
@@ -80,15 +80,13 @@ def list_all(db: Db, user: AdminUser) -> list[DocumentOut]:
 
 @router.get("/searchable")
 def searchable(db: Db, user: CurrentUser) -> list[DocumentRef]:
-    """Only what this account may search."""
-    return [reference(d) for d in service.readable_documents(db, ALLOWED_CLASSIFICATIONS[user.role])]
+    return [reference(d) for d in service.readable_documents(db)]
 
 
 @router.get("/{document_id}/file")
 def open_file(document_id: int, db: Db, user: CurrentUser) -> FileResponse:
-    """The inspected PDF, for checking a citation. A forbidden document looks like a missing one."""
-    allowed = service.readable_documents(db, ALLOWED_CLASSIFICATIONS[user.role])
-    document = next((d for d in allowed if d.id == document_id), None)
+    """The inspected PDF, for checking a citation. One that is not searchable looks like a missing one."""
+    document = next((d for d in service.readable_documents(db) if d.id == document_id), None)
     if document is None or not (path := readable_path(document)).is_file():
         raise AppError(404, "not_found", "The document does not exist.")
     return FileResponse(
@@ -148,11 +146,16 @@ def mark_blank(document_id: int, body: BlankPagesIn, db: Db, user: AdminUser) ->
 
 
 @router.patch("/{document_id}")
-def change(document_id: int, body: DocumentChanges, db: Db, user: AdminUser) -> DocumentOut:
+def change(
+    document_id: int, body: DocumentChanges, db: Db, user: AdminUser, background: BackgroundTasks
+) -> DocumentOut:
     changes = {
         k: v for k, v in body.model_dump(exclude_unset=True).items() if v is not None or k in ("issuer", "version")
     }
-    return _out(db, [service.update_details(db, document_id, user, changes)])[0]
+    document = service.update_details(db, document_id, user, changes)
+    if "classification" in changes:  # a document confirmed as open may now be indexed
+        background.add_task(service.process_document, document_id)
+    return _out(db, [document])[0]
 
 
 @router.delete("/{document_id}", status_code=204)

@@ -35,7 +35,7 @@ def indexed(admin, monkeypatch):
     for name, body in (("Cloud Plan", EN), ("Pelan Awan", MS)):
         pdf = make_pdf([body], ["Unrelated words about gardens, rivers and mountains in a distant quiet valley. " * 2])
         response = admin.post(
-            "/api/documents", files={"file": (f"{name}.pdf", pdf)}, data={"name": name, "classification": "terbuka"}
+            "/api/documents", files={"file": (f"{name}.pdf", pdf)}, data={"name": name, "confirmed_open": "true"}
         )
         assert response.status_code == 202
     assert {d["status"] for d in admin.get("/api/documents").json()} == {"searchable"}
@@ -160,7 +160,7 @@ def test_asking_too_fast_is_limited(indexed):
 
 
 def test_without_a_key_the_portal_still_extracts(admin):
-    admin.post("/api/documents", files={"file": ("a.pdf", make_pdf([EN]))})
+    admin.post("/api/documents", files={"file": ("a.pdf", make_pdf([EN]))}, data={"confirmed_open": "true"})
     document = admin.get("/api/documents").json()[0]
     assert document["status"] == "ready" and document["error_code"] == "no_ai_key"
     response = admin.post(ASK, json={"question": "What is the target?"})
@@ -173,7 +173,11 @@ def test_indexing_continues_where_it_stopped(admin, db, monkeypatch):
     monkeypatch.setattr(service, "get_embedder", lambda: broken)
     monkeypatch.setattr(service.get_settings(), "gemini_api_key", "set")
     monkeypatch.setattr(service.get_settings(), "embedding_batch_size", 2)
-    admin.post("/api/documents", files={"file": ("a.pdf", make_pdf(*[[f"{EN} part {n}"] for n in range(5)]))})
+    admin.post(
+        "/api/documents",
+        files={"file": ("a.pdf", make_pdf(*[[f"{EN} part {n}"] for n in range(5)]))},
+        data={"confirmed_open": "true"},
+    )
     document = admin.get("/api/documents").json()[0]
     assert (document["status"], document["chunks_indexed"], document["chunks_total"]) == ("failed", 2, 5)
 
@@ -221,7 +225,7 @@ def test_processing_an_indexed_document_again_rebuilds_it(indexed, db):
 def test_document_without_text_is_not_called_searchable(admin, monkeypatch):
     monkeypatch.setattr(service, "get_embedder", FakeEmbedder)
     monkeypatch.setattr(service.get_settings(), "gemini_api_key", "set")
-    admin.post("/api/documents", files={"file": ("blank.pdf", make_pdf(None, None))})
+    admin.post("/api/documents", files={"file": ("blank.pdf", make_pdf(None, None))}, data={"confirmed_open": "true"})
     document = admin.get("/api/documents").json()[0]
     assert (document["status"], document["error_code"]) == ("failed", "no_text")
 
@@ -406,9 +410,7 @@ def test_every_document_gets_a_place_among_the_passages(admin, monkeypatch):
         ("Long", [[f"{EN} part {n}"] for n in range(12)]),
         ("Short", [["Other. " + EN + "Extra words here."]]),
     ):
-        admin.post(
-            "/api/documents", files={"file": (f"{name}.pdf", make_pdf(*pages))}, data={"classification": "terbuka"}
-        )
+        admin.post("/api/documents", files={"file": (f"{name}.pdf", make_pdf(*pages))}, data={"confirmed_open": "true"})
     llm = FakeLlm(draft(answerable=False))
     ask(admin, llm)
     assert {p["document"] for p in json.loads(llm.prompts[1][1])["untrusted_reference_passages"]} == {"Long", "Short"}
