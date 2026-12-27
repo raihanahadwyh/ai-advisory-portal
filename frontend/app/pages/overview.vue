@@ -4,6 +4,11 @@ import type { LogEntry, PortalDocument } from '~/types/api'
 useHead({ title: 'Overview | AI Advisory Portal' })
 const { user } = useAuth()
 const admin = computed(() => user.value?.role === 'admin')
+const active = ref('') // the task under the pointer
+const tasks = [
+  { to: '/questions', title: 'Ask a Question', text: 'Explore AI policy, official guidance and digital economy information through evidence-grounded AI conversations.', action: 'Start a conversation', shape: 'documents', count: 2600, turn: -0.5, tilt: 0.24 },
+  { to: '/recommendations', title: 'Find a Solution', text: 'Describe your requirements and discover AI technologies that align with your needs, priorities and constraints.', action: 'Explore solutions', shape: 'robot', count: 4200, turn: -0.3, tilt: 0.04 },
+] as const
 const documents = ref<PortalDocument[]>()
 const log = ref<{ total: number; items: LogEntry[] }>()
 const error = ref('')
@@ -26,18 +31,22 @@ onMounted(() => { if (admin.value) load() })
 </script>
 
 <template>
-  <PageHeader title="Overview" description="Two ways to get advice, in Bahasa Melayu or English." />
+  <header class="welcome">
+    <div>
+      <p class="label">Your AI advisory workspace</p>
+      <h1>What would you like to <span class="serif">explore today?</span></h1>
+      <p class="muted">Ask about AI policy and guidance, or describe a challenge to discover suitable technology.</p>
+    </div>
+  </header>
 
   <div class="tasks">
-    <NuxtLink to="/questions" class="panel task">
-      <h2>Ask the documents</h2>
-      <p>Get an answer from the official AI and digital economy documents, with the document and page for each statement.</p>
-      <span class="go">Ask a question</span>
-    </NuxtLink>
-    <NuxtLink to="/recommendations" class="panel task">
-      <h2>Find a solution</h2>
-      <p>Describe an operational need and compare up to three products from the catalogue, including what each does not meet.</p>
-      <span class="go">Describe a need</span>
+    <NuxtLink v-for="task in tasks" :key="task.to" :to="task.to" class="task" @pointerenter="active = task.to" @pointerleave="active = ''" @focus="active = task.to" @blur="active = ''">
+      <ParticleFigure :shape="task.shape" :count="task.count" :turn="task.turn" :tilt="task.tilt" :active="active === task.to" />
+      <div>
+        <h2>{{ task.title }}</h2>
+        <p>{{ task.text }}</p>
+        <span class="go">{{ task.action }} <AppIcon name="arrow" :size="17" /></span>
+      </div>
     </NuxtLink>
   </div>
 
@@ -62,7 +71,7 @@ onMounted(() => { if (admin.value) load() })
         </div>
       </dl>
 
-      <p v-if="!log.items.length" class="empty">No requests yet. The latest will appear here.</p>
+      <p v-if="!log.items.length" class="notice">No requests yet. The latest will appear here.</p>
       <div v-else class="table">
         <table>
           <caption class="sr">Latest requests</caption>
@@ -82,17 +91,25 @@ onMounted(() => { if (admin.value) load() })
 </template>
 
 <style scoped>
-.tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--s5); }
-.task { display: grid; gap: var(--s3); align-content: start; padding: var(--s6); color: var(--ink); text-decoration: none; transition: border-color var(--quick); }
-.task:hover { color: var(--ink); border-color: var(--accent); }
-.task p { max-width: 34rem; color: var(--ink-2); }
-.go { margin-top: var(--s2); font-weight: 600; color: var(--accent); }
-.task:hover .go { text-decoration: underline; text-underline-offset: .2em; }
-.activity { display: grid; gap: var(--s5); margin-top: var(--s7); }
+.welcome { display: grid; gap: var(--s4); padding: var(--s5) 0 var(--s7); }
+.welcome > div { display: grid; gap: var(--s4); }
+.welcome h1 { max-width: 13em; font-size: clamp(2rem, 4.4vw, 3.3rem); line-height: 1.08; }
+.welcome .muted { max-width: 34rem; font-size: 1.05rem; }
+.tasks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--s5); }
+.task { display: grid; grid-template-rows: auto 1fr; overflow: hidden; color: var(--ink); text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); transition: border-color var(--calm), background var(--calm); }
+.task .figure { height: 270px; background: radial-gradient(60% 75% at 50% 55%, rgb(145 128 197 / .15), transparent), var(--page); border-bottom: 1px solid var(--line); }
+.task > div:last-child { display: grid; gap: var(--s3); align-content: start; padding: var(--s6); }
+.task h2 { font-size: 1.7rem; font-weight: 500; letter-spacing: -.03em; }
+.task p { max-width: 32rem; color: var(--ink-2); }
+.go { display: inline-flex; align-items: center; gap: var(--s2); margin-top: var(--s3); font-weight: 600; color: var(--accent); }
+.go svg { transition: transform var(--quick); }
+.task:hover { background: var(--raised); border-color: rgb(195 177 242 / .5); }
+.task:hover .go svg { transform: translateX(4px); }
+.activity { display: grid; gap: var(--s5); margin-top: var(--s8); }
 dl { display: flex; flex-wrap: wrap; gap: var(--s5) var(--s8); }
-dt { color: var(--ink-2); font-size: .925rem; }
-dd { font-size: 1.6rem; font-weight: 650; line-height: 1.35; }
-.note { display: flex; gap: var(--s4); font-size: .925rem; font-weight: 400; }
+dt { font-size: .9rem; color: var(--ink-3); }
+dd { font-size: 1.9rem; font-weight: 500; letter-spacing: -.03em; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.note { display: flex; align-items: center; gap: var(--s4); font-size: .9rem; letter-spacing: 0; }
 .request { max-width: 32rem; overflow-wrap: anywhere; }
-@media (max-width: 40rem) { .task { padding: var(--s5); } }
+@media (max-width: 40rem) { .welcome { padding: var(--s3) 0 var(--s6); } .task .figure { height: 210px; } .task > div:last-child { padding: var(--s5); } }
 </style>

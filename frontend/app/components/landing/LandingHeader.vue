@@ -1,23 +1,33 @@
+<script setup lang="ts">
+const lifted = ref(false)
+const look = () => (lifted.value = scrollY > 24)
+onMounted(() => { look(); addEventListener('scroll', look, { passive: true }) })
+onBeforeUnmount(() => removeEventListener('scroll', look))
+</script>
+
 <template>
-  <header>
-    <NuxtLink to="/" class="brand" aria-label="AI Advisory Portal, home"><BrandLogo /></NuxtLink>
-    <nav aria-label="Page sections">
-      <a href="#documents">Document answers</a>
-      <a href="#solutions">Solutions</a>
-      <a href="#safeguards">Safeguards</a>
-    </nav>
-    <NuxtLink to="/login" class="button">Sign in</NuxtLink>
+  <header :class="{ lifted }">
+    <div>
+      <a href="#top" class="brand" aria-label="AI Advisory Portal, home"><BrandLogo /></a>
+      <nav aria-label="Page sections">
+        <a href="#top">Home</a>
+        <a href="#advisory">Advisory</a>
+        <a href="#technology">Technology</a>
+        <a href="#about">About</a>
+      </nav>
+      <NuxtLink to="/login" class="button compact">Log in</NuxtLink>
+    </div>
   </header>
 </template>
 
 <style scoped>
-header { position: relative; z-index: 2; display: flex; align-items: center; gap: var(--s6); width: 100%; max-width: var(--width); min-height: 80px; margin: 0 auto; padding: 0 var(--s5); }
-.brand { display: flex; text-decoration: none; }
-nav { display: flex; gap: var(--s5); margin: 0 auto 0 var(--s4); }
-nav a { padding: var(--s2) 0; font-size: .95rem; color: var(--ink-2); text-decoration: none; transition: color var(--quick); }
+header { position: fixed; inset: 0 0 auto; z-index: 20; border-bottom: 1px solid transparent; transition: background var(--calm), border-color var(--calm); }
+.lifted { background: rgb(23 22 29 / .82); border-color: var(--line); backdrop-filter: blur(14px); }
+header > div { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: var(--s5); max-width: 84rem; min-height: 72px; margin: 0 auto; padding: 0 var(--s6); }
+.brand { display: flex; width: fit-content; text-decoration: none; }
+nav { display: flex; gap: var(--s6); }
+nav a { padding: var(--s2) 0; font-size: .9rem; font-weight: 500; color: var(--ink-2); text-decoration: none; transition: color var(--quick); }
 nav a:hover { color: var(--ink); }
-.button { color: var(--ink); background: rgb(8 19 18 / .6); border-color: #5d7a75; }
-.button:hover { color: var(--night); background: var(--night-highlight); border-color: var(--night-highlight); }
-@media (max-width: 48rem) { nav { display: none; } header { justify-content: space-between; } }
-@media (max-width: 40rem) { header { padding: 0 var(--s4); } }
+.button { justify-self: end; min-height: 38px; }
+@media (max-width: 52rem) { header > div { grid-template-columns: 1fr auto; padding: 0 var(--s4); min-height: 64px; } nav { display: none; } }
 </style>

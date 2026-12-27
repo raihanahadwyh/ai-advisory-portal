@@ -86,7 +86,7 @@ onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <template>
-  <PageHeader title="Documents" description="Upload the PDFs that answers are drawn from. A document can be used once its status is Searchable." />
+  <PageHeader label="Administration" title="Documents" description="Upload the PDFs that answers are drawn from. A document can be used once its status is Searchable." />
 
   <form class="panel upload" @submit.prevent="upload">
     <label>PDF file <input ref="file" type="file" accept="application/pdf,.pdf" required></label>
@@ -99,7 +99,7 @@ onBeforeUnmount(() => clearInterval(timer))
   </div>
 
   <LoadingLine v-if="!documents && !error">Loading documents…</LoadingLine>
-  <p v-else-if="documents?.length === 0" class="empty">No documents yet. Upload a PDF to start answering questions.</p>
+  <div v-else-if="documents?.length === 0" class="empty"><ParticleFigure shape="documents" :count="900" /><p>No documents yet. Upload a PDF to start answering questions.</p></div>
   <div v-else-if="documents" class="table">
     <table>
       <thead><tr><th>Name</th><th>Pages</th><th>Size</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
@@ -135,6 +135,9 @@ onBeforeUnmount(() => clearInterval(timer))
 .name { max-width: 24rem; }
 .size { white-space: nowrap; }
 .actions { display: flex; justify-content: flex-end; gap: var(--s2); }
-progress { display: block; width: 9rem; height: 6px; margin: var(--s2) 0 var(--s1); accent-color: var(--accent); }
-@media (max-width: 48rem) { .upload { grid-template-columns: 1fr; } .actions { justify-content: flex-start; } }
+progress { appearance: none; display: block; width: 9rem; height: 5px; margin: var(--s3) 0 var(--s1); overflow: hidden; background: var(--hover); border: 0; border-radius: var(--radius-pill); }
+progress::-webkit-progress-bar { background: var(--hover); }
+progress::-webkit-progress-value { background: var(--accent); }
+progress::-moz-progress-bar { background: var(--accent); }
+@media (max-width: 52rem) { .upload { grid-template-columns: 1fr; } .actions { justify-content: flex-start; } }
 </style>

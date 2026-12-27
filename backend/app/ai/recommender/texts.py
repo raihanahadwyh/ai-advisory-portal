@@ -144,6 +144,16 @@ def tag_list(tags: list[NeedTag], language: Language) -> str:
 
 def understood(needs: Needs, language: Language) -> list[str]:
     """How the request was read, so the user can spot a mistake."""
+    lines = _requirement_lines(needs, language)
+    return [line + (_WISH[language] if r in needs.preferences else "") for r, line in lines.items()]
+
+
+def met(match: Match, needs: Needs, language: Language) -> list[str]:
+    """The stated requirements that a product meets, in the same words as the request summary."""
+    return [line for r, line in _requirement_lines(needs, language).items() if r in match.met]
+
+
+def _requirement_lines(needs: Needs, language: Language) -> dict[Requirement, str]:
     en = language == "en"
     lines = {
         Requirement.PURPOSE: f"{'Purpose' if en else 'Tujuan'}: {tag_list(needs.tags, language)}",
@@ -164,7 +174,7 @@ def understood(needs: Needs, language: Language) -> list[str]:
         and f"{'Delivered within' if en else 'Dihantar dalam'} {number(needs.max_lead_time_weeks)} "
         f"{'weeks' if en else 'minggu'}",
     }
-    return [line + (_WISH[language] if r in needs.preferences else "") for r, line in lines.items() if line]
+    return {r: line for r, line in lines.items() if line}
 
 
 def shortfall(requirement: Requirement, match: Match, needs: Needs, language: Language) -> str:

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ layout: false })
-useHead({ title: 'Sign in | AI Advisory Portal' })
+useHead({ title: 'Log in | AI Advisory Portal' })
 const { login } = useAuth()
 const email = ref('')
 const password = ref('')
@@ -23,19 +23,19 @@ async function submit() {
 
 <template>
   <div class="split">
-    <!-- The dark side belongs to the landing page, the light side to the workspace. -->
-    <aside class="night">
+    <aside>
       <NuxtLink to="/" class="brand" aria-label="AI Advisory Portal, home"><BrandLogo /></NuxtLink>
-      <p class="line">Advice on public sector AI, with the page to prove it</p>
+      <ParticleFigure shape="robot" :count="6500" :turn="-0.35" :tilt="0.03" />
+      <p class="line">Navigate AI with <span class="serif">clarity and confidence.</span></p>
       <p class="agency">Agensi Teknologi Awam</p>
     </aside>
     <main>
       <form @submit.prevent="submit">
-        <h1>Sign in</h1>
+        <div><h1>Log in</h1><p class="muted">Continue to your AI advisory workspace.</p></div>
         <label>Email <input v-model="email" type="email" autocomplete="username" required :aria-invalid="!!error" :aria-describedby="error ? 'login-error' : undefined"></label>
         <label>Password <input v-model="password" type="password" autocomplete="current-password" required :aria-invalid="!!error" :aria-describedby="error ? 'login-error' : undefined"></label>
         <p v-if="error" id="login-error" class="notice bad" role="alert">{{ error }}</p>
-        <button class="primary" :disabled="busy">{{ busy ? 'Signing in…' : 'Sign in' }}</button>
+        <button class="primary" :disabled="busy">{{ busy ? 'Logging in…' : 'Log in' }}</button>
         <NuxtLink to="/" class="back">Back to the home page</NuxtLink>
       </form>
     </main>
@@ -43,19 +43,22 @@ async function submit() {
 </template>
 
 <style scoped>
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 100svh; }
-aside { display: grid; grid-template-rows: auto 1fr auto; padding: var(--s6) var(--s7); background: radial-gradient(70% 55% at 75% 70%, rgb(27 101 93 / .45), transparent) var(--night); }
+.split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); min-height: 100dvh; }
+aside { position: relative; display: grid; grid-template-rows: auto 1fr auto auto; gap: var(--s4); padding: var(--s6) var(--s7); overflow: hidden; border-right: 1px solid var(--line); }
 .brand { width: fit-content; text-decoration: none; }
-.line { align-self: center; max-width: 13em; font-size: clamp(1.7rem, 3vw, 2.6rem); font-weight: 600; line-height: 1.12; letter-spacing: -.025em; text-wrap: balance; }
-.agency { font-size: var(--text-small); color: var(--ink-2); }
-main { display: grid; place-items: center; padding: var(--s6) var(--s5); }
+.figure { height: 100%; min-height: 300px; }
+.line { max-width: 12em; font-size: clamp(1.8rem, 3.2vw, 2.9rem); font-weight: 500; line-height: 1.1; letter-spacing: -.03em; }
+.line .serif { display: block; font-size: 1.12em; color: var(--accent); }
+.agency { font-size: var(--text-small); color: var(--ink-3); }
+main { display: grid; place-items: center; padding: var(--s6) var(--s5); background: var(--surface); }
 form { display: grid; gap: var(--s5); width: 100%; max-width: 23rem; }
-.primary { min-height: 46px; }
-.back { justify-self: start; font-size: .95rem; }
-@media (max-width: 48rem) {
+form > div { display: grid; gap: var(--s2); }
+.primary { min-height: 48px; }
+.back { justify-self: start; font-size: .92rem; }
+@media (max-width: 52rem) {
   .split { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  aside { grid-template-rows: auto; padding: var(--s5) var(--s4); }
-  .line, .agency { display: none; }
+  aside { grid-template-rows: auto; padding: 18px var(--s4); border: 0; border-bottom: 1px solid var(--line); }
+  aside .figure, .line, .agency { display: none; }
   main { place-items: start center; padding: var(--s7) var(--s4); }
 }
 </style>

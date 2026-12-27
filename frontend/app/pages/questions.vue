@@ -1,124 +1,121 @@
 <script setup lang="ts">
 import type { Answer } from '~/types/api'
 
-useHead({ title: 'Ask the documents | AI Advisory Portal' })
+useHead({ title: 'Ask a question | AI Advisory Portal' })
+const { turns, busy, send, retry, restart } = useConversation<{ question: string }, Answer>('questions', '/api/questions')
 const question = ref('')
-const asked = ref('')
-const answer = ref<Answer>()
-const error = ref('')
-const busy = ref(false)
-const form = useTemplateRef<HTMLFormElement>('form')
-const malay = computed(() => answer.value?.language === 'ms')
+const composer = useTemplateRef('composer')
 
-const examples = [
-  { lang: 'en', text: 'What are the seven principles for responsible AI?' },
+const suggestions = [
+  { lang: 'en', text: 'What are the key responsible AI principles?' },
+  { lang: 'en', text: 'What are the targets of the Malaysia Digital Economy Blueprint?' },
+  { lang: 'en', text: 'What does official guidance say about adopting AI in the public sector?' },
   { lang: 'ms', text: 'Apakah prinsip etika AI untuk sektor awam?' },
-  { lang: 'en', text: 'How many start-ups does the blueprint aim to help create by 2025?' },
 ]
 
-async function ask() {
-  if (busy.value) return // Ctrl+Enter can arrive while a question is running
-  busy.value = true
-  error.value = ''
-  answer.value = undefined
-  asked.value = question.value.trim()
-  try {
-    answer.value = await $fetch<Answer>('/api/questions', { method: 'POST', body: { question: asked.value } })
-  } catch (e) {
-    error.value = errorMessage(e)
-  } finally {
-    busy.value = false
-  }
+function ask(text = question.value) {
+  const asked = text.trim()
+  send(asked, { question: asked })
+  question.value = ''
 }
-
+function startAgain() {
+  restart()
+  composer.value?.focus()
+}
 /** Opens the cited passage and moves the keyboard to it. */
-function show(number: number) {
-  const source = document.getElementById(`source-${number}`)
+function show(turn: number, number: number) {
+  const source = document.getElementById(`source-${turn}-${number}`)
   source?.querySelector('details')?.setAttribute('open', '')
   source?.focus({ preventScroll: true })
 }
 </script>
 
 <template>
-  <PageHeader title="Ask the documents" description="Answers come only from the official documents loaded in this portal. If they don't cover your question, the portal says so." />
+  <div class="chat">
+    <ChatHeader title="Ask a question" description="Answers come only from the official documents in this portal. Each statement names its document and page." shape="documents" :started="turns.length > 0" @restart="startAgain">
+      Ask a question, <span class="serif">see the evidence.</span>
+    </ChatHeader>
 
-  <form ref="form" class="stack ask" @submit.prevent="ask">
-    <label>
-      Your question, in Bahasa Melayu or English
-      <textarea v-model="question" minlength="3" maxlength="1000" required @keydown.ctrl.enter.prevent="form?.requestSubmit()" @keydown.meta.enter.prevent="form?.requestSubmit()" />
-    </label>
-    <div class="form-actions">
-      <button class="primary" :disabled="busy">{{ busy ? 'Searching…' : 'Ask' }}</button>
-      <span class="hint">or press Ctrl + Enter</span>
-      <span class="hint count">{{ question.length }} / 1000</span>
+    <div class="thread" role="log" aria-label="Conversation">
+      <ChatMessage from="assistant" name="AI Advisory Assistant">
+        <p>Hello! I'm your AI Advisory Assistant.</p>
+        <p>I can help you explore Malaysia's AI policies, understand official guidance and find information from relevant documents. You can write in Bahasa Melayu or English.</p>
+        <p>What would you like to know today?</p>
+        <ul v-if="!turns.length" class="suggestions">
+          <li v-for="s in suggestions" :key="s.text"><button :lang="s.lang" @click="ask(s.text)">{{ s.text }}</button></li>
+        </ul>
+      </ChatMessage>
+
+      <template v-for="turn in turns" :key="turn.id">
+        <ChatMessage :id="`turn-${turn.id}`" from="user">{{ turn.text }}</ChatMessage>
+
+        <ChatMessage v-if="turn.error" from="assistant" name="AI Advisory Assistant">
+          <p class="notice bad">{{ turn.error }}</p>
+          <div><button class="compact" :disabled="busy" @click="retry(turn.id)">Try again</button></div>
+        </ChatMessage>
+        <ChatMessage v-else-if="!turn.reply" from="assistant" name="AI Advisory Assistant" busy>
+          <LoadingLine>Searching the documents and checking the sources…</LoadingLine>
+        </ChatMessage>
+        <ChatMessage v-else from="assistant" name="AI Advisory Assistant" :wide="turn.reply.citations.length > 0">
+          <article class="answer" :lang="turn.reply.language">
+            <p v-if="turn.reply.message" class="notice">{{ turn.reply.message }}</p>
+            <template v-if="turn.reply.statements.length">
+              <h2 class="label">{{ turn.reply.language === 'ms' ? 'Jawapan' : 'Answer' }}</h2>
+              <p v-for="(s, i) in turn.reply.statements" :key="i" class="statement">
+                {{ s.text }}&nbsp;<a v-for="n in s.citations" :key="n" class="cite" :href="`#source-${turn.id}-${n}`" :aria-label="`${turn.reply.language === 'ms' ? 'Sumber' : 'Source'} ${n}`" @click="show(turn.id, n)">{{ n }}</a>
+              </p>
+            </template>
+            <section v-if="turn.reply.citations.length" class="sources">
+              <h2 class="label">{{ turn.reply.language === 'ms' ? 'Bukti sokongan' : 'Supporting evidence' }}</h2>
+              <ol>
+                <li v-for="c in turn.reply.citations" :id="`source-${turn.id}-${c.number}`" :key="c.number" tabindex="-1">
+                  <span class="cite" aria-hidden="true">{{ c.number }}</span>
+                  <div>
+                    <strong>{{ c.document }}</strong>
+                    <span class="page">{{ pageLabel(c) }}</span>
+                    <details>
+                      <summary>{{ turn.reply.language === 'ms' ? 'Lihat petikan' : 'Show passage' }}</summary>
+                      <p class="excerpt" tabindex="0">{{ c.excerpt }}</p>
+                    </details>
+                  </div>
+                </li>
+              </ol>
+              <p class="hint">{{
+                turn.reply.language === 'ms'
+                  ? 'Jawapan ini dijana oleh AI. Semak halaman sumber sebelum menggunakannya.'
+                  : 'This answer was generated by AI. Check the source page before relying on it.'
+              }}</p>
+            </section>
+          </article>
+        </ChatMessage>
+      </template>
     </div>
-    <div v-if="!asked">
-      <p class="hint">Examples you can use:</p>
-      <ul class="examples">
-        <li v-for="e in examples" :key="e.text"><button type="button" :lang="e.lang" @click="question = e.text">{{ e.text }}</button></li>
-      </ul>
-    </div>
-  </form>
 
-  <div class="result" aria-live="polite">
-    <LoadingLine v-if="busy">Searching the documents and checking the sources…</LoadingLine>
-    <p v-if="error" class="notice bad">{{ error }} Your question is still in the box above.</p>
-
-    <article v-if="answer" class="panel answer" :class="{ cited: answer.citations.length }" :lang="answer.language">
-      <div class="reading">
-        <h2>{{ asked }}</h2>
-        <p v-if="answer.message" class="notice">{{ answer.message }}</p>
-        <p v-for="(s, i) in answer.statements" :key="i" class="statement">
-          {{ s.text }}&nbsp;<a v-for="n in s.citations" :key="n" class="cite" :href="`#source-${n}`" :aria-label="`${malay ? 'Sumber' : 'Source'} ${n}`" @click="show(n)">{{ n }}</a>
-        </p>
-        <p v-if="answer.citations.length" class="muted small">{{
-          malay
-            ? 'Jawapan ini dijana oleh AI. Semak halaman sumber sebelum menggunakannya.'
-            : 'This answer was generated by AI. Check the source page before relying on it.'
-        }}</p>
-      </div>
-      <section v-if="answer.citations.length" class="sources" aria-labelledby="sources-title">
-        <h3 id="sources-title">{{ malay ? 'Sumber' : 'Sources' }}</h3>
-        <ol>
-          <li v-for="c in answer.citations" :id="`source-${c.number}`" :key="c.number" tabindex="-1">
-            <span class="cite" aria-hidden="true">{{ c.number }}</span>
-            <div>
-              <strong>{{ c.document }}</strong>
-              <span class="page">{{ pageLabel(c) }}</span>
-              <details>
-                <summary>{{ malay ? 'Lihat petikan' : 'Show passage' }}</summary>
-                <p class="excerpt">{{ c.excerpt }}</p>
-              </details>
-            </div>
-          </li>
-        </ol>
-      </section>
-    </article>
+    <ChatComposer ref="composer" v-model="question" label="Your question, in Bahasa Melayu or English" placeholder="Ask about AI policy, guidance or the digital economy" :busy="busy" :min="3" :max="1000" send="Send question" @submit="ask()">
+      <p v-if="turns.length" class="hint each">Each question is answered on its own, so include the details it needs.</p>
+    </ChatComposer>
   </div>
 </template>
 
 <style scoped>
-.ask { max-width: 48rem; }
-.result { margin-top: var(--s6); }
-.answer { display: grid; gap: var(--s6); padding: var(--s6); }
-.reading { display: grid; gap: var(--s4); align-content: start; max-width: 42rem; }
-.reading h2 { overflow-wrap: anywhere; padding-bottom: var(--s2); }
-.statement { font-size: 1.05rem; line-height: 1.7; }
-.cite { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; margin-left: 2px; font-size: .8rem; font-weight: 700; line-height: 1; color: var(--accent); background: var(--accent-soft); border-radius: 4px; text-decoration: none; vertical-align: 2px; }
-.statement .cite { display: inline; padding: 4px 8px; white-space: nowrap; } /* inline keeps it on the line of the last word */
-a.cite:hover { color: #fff; background: var(--accent); }
-.sources ol { display: grid; padding: 0; margin-top: var(--s2); list-style: none; }
-.sources li { display: grid; grid-template-columns: auto 1fr; gap: var(--s3); padding: var(--s4) var(--s2); border-top: 1px solid var(--line); outline-offset: -2px; }
-.sources li:first-child { border-top: 0; }
-.sources li:target { background: var(--accent-soft); }
-.sources li:target .cite { background: var(--surface); }
-.sources strong { display: block; font-size: .95rem; line-height: 1.4; }
-.page { font-variant-numeric: tabular-nums; }
-summary { width: fit-content; font-size: var(--text-small); color: var(--accent); cursor: pointer; }
-.excerpt { margin-top: var(--s2); padding: var(--s3); max-height: 20rem; overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; font-size: var(--text-small); background: var(--surface-2); border-radius: var(--radius-control); }
-@media (min-width: 62rem) {
-  .answer.cited { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: var(--s7); }
-  .answer.cited .sources { padding-left: var(--s6); border-left: 1px solid var(--line); }
-}
-@media (max-width: 40rem) { .answer { padding: var(--s4); } }
+.chat { display: flex; flex-direction: column; min-height: calc(100dvh - var(--s7)); margin-bottom: calc(-1 * var(--s8)); }
+.thread { display: grid; gap: var(--s6); }
+.suggestions { display: flex; flex-wrap: wrap; gap: var(--s2); padding: var(--s2) 0 0; list-style: none; }
+.suggestions button { min-height: 40px; padding: 9px 16px; font-weight: 500; font-size: .88rem; text-align: left; color: var(--ink-2); border-color: var(--line-control); }
+.suggestions button:hover { color: var(--ink); border-color: var(--accent); }
+.answer { display: grid; gap: var(--s4); }
+.statement { max-width: 46rem; font-size: 1.04rem; line-height: 1.75; }
+.cite { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; font-size: .78rem; font-weight: 700; line-height: 1; color: var(--accent); background: var(--hover); border-radius: 5px; text-decoration: none; }
+.statement .cite { display: inline; padding: 4px 8px; margin-right: 3px; white-space: nowrap; } /* inline keeps it on the line of the last word */
+a.cite:hover { color: var(--page); background: var(--accent); }
+.sources { display: grid; gap: var(--s3); margin-top: var(--s3); padding-top: var(--s5); border-top: 1px solid var(--line); }
+.sources ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); gap: var(--s3); align-items: start; padding: 0; list-style: none; }
+.sources li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s3); padding: var(--s4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); transition: border-color var(--quick); }
+.sources li:is(:target, :focus) { border-color: var(--accent); }
+.sources strong { display: block; font-size: .92rem; font-weight: 600; line-height: 1.4; }
+.page { font-size: var(--text-small); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+summary { width: fit-content; margin-top: var(--s1); font-size: var(--text-small); color: var(--accent); cursor: pointer; }
+.excerpt { margin-top: var(--s2); padding: var(--s3); max-height: 18rem; overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; font-size: var(--text-small); color: var(--ink-2); background: var(--page); }
+.each { padding: 0 var(--s4) var(--s2); }
+@media (max-width: 62rem) { .chat { min-height: calc(100dvh - var(--topbar) - var(--s6)); margin-bottom: calc(-1 * var(--s6)); } }
 </style>

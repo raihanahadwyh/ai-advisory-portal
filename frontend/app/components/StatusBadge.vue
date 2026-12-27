@@ -18,9 +18,9 @@ const icons: Record<Tone, string> = {
 </template>
 
 <style scoped>
-.badge { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-small); font-weight: 650; white-space: nowrap; color: var(--ink-2); }
-.good { color: var(--good); }
-.warn { color: var(--warn); }
-.bad { color: var(--bad); }
-path { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px 3px 8px; font-size: .78rem; font-weight: 600; white-space: nowrap; color: var(--ink-2); border: 1px solid var(--line-control); border-radius: var(--radius-pill); }
+.good { color: var(--good); border-color: rgb(195 177 242 / .45); }
+.warn { color: var(--warn); border-color: rgb(227 197 143 / .4); }
+.bad { color: var(--bad); border-color: rgb(240 163 168 / .45); }
+path { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 </style>

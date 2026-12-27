@@ -10,4 +10,5 @@
 | [0006](0006-langgraph-workflows.md) | Two LangGraph workflows | Yes |
 | [0007](0007-deterministic-recommender.md) | Code ranks, the model reads and explains | Yes |
 | [0008](0008-cookie-sessions-and-server-roles.md) | Cookie sessions, roles checked on the server | Yes |
-| [0009](0009-public-landing-page-and-particle-network.md) | Public landing page, mixed rendering, WebGL particle network | Yes |
+| [0009](0009-public-landing-page-and-particle-network.md) | Public landing page, mixed rendering, WebGL particle network | Yes, partly replaced by 0010 |
+| [0010](0010-dark-experience-and-conversations.md) | One dark theme, two conversations, a particle story | Yes |

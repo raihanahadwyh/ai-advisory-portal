@@ -58,10 +58,17 @@ export interface Product {
   name: string
   category: string
   reason: string
+  met: string[]
   price: string
   lead_time_weeks: number
   unmet: string[]
   unmet_preferences: string[]
+  use_case: string
+  setting: string
+  payload_kg: number
+  runtime_hours: number
+  lift: boolean
+  languages: string[]
 }
 
 export interface Recommendation {

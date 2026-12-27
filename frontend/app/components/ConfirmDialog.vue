@@ -29,8 +29,6 @@ defineExpose({ ask })
 </template>
 
 <style scoped>
-dialog { width: min(27rem, calc(100vw - 2rem)); padding: var(--s5); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-raised); }
-dialog::backdrop { background: rgb(8 19 18 / .5); }
 form { display: grid; gap: var(--s3); overflow-wrap: anywhere; }
 .choices { display: flex; justify-content: flex-end; gap: var(--s3); margin-top: var(--s3); }
 </style>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 definePageMeta({ layout: false })
-useHead({ bodyAttrs: { class: 'night' } })
 useSeoMeta({
   title: 'AI Advisory Portal',
   description: "Cited answers from Malaysia's official AI and digital economy documents, and technology recommendations for public agencies.",
@@ -10,6 +9,7 @@ useSeoMeta({
 <template>
   <div>
     <a class="skip" href="#main">Skip to content</a>
+    <LandingHeader />
     <main id="main">
       <LandingHero />
       <LandingFeatures />
@@ -25,8 +25,7 @@ useSeoMeta({
 </template>
 
 <style scoped>
-.skip { color: var(--night); }
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s5) var(--s8); max-width: calc(var(--width) - 2 * var(--s5)); margin: 0 auto; padding: var(--s6) 0 var(--s7); font-size: var(--text-small); color: var(--ink-2); border-top: 1px solid var(--line); }
+footer { width: calc(100% - 2 * var(--s5)); display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s5) var(--s8); max-width: var(--width); margin: 0 auto; padding: var(--s6) 0 var(--s7); font-size: var(--text-small); color: var(--ink-3); border-top: 1px solid var(--line); }
 footer div { display: grid; gap: var(--s2); }
 footer > p { max-width: 30rem; }
 @media (max-width: 40rem) { footer { margin-inline: var(--s4); } }

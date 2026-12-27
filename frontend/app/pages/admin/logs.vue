@@ -39,11 +39,11 @@ onMounted(load)
 </script>
 
 <template>
-  <PageHeader title="Query log" description="Every question and need, with the answer given and its sources. Identity card numbers, emails and phone numbers are masked before saving." />
+  <PageHeader label="Administration" title="Query log" description="Every question and need, with the answer given and its sources. Identity card numbers, emails and phone numbers are masked before saving." />
 
   <p v-if="error" class="notice bad" role="alert">{{ error }} <button class="compact" @click="load">Try again</button></p>
   <LoadingLine v-if="!entries && !error">Loading the log…</LoadingLine>
-  <p v-else-if="entries?.length === 0" class="empty">No requests yet. Questions and needs will appear here.</p>
+  <div v-else-if="entries?.length === 0" class="empty"><ParticleFigure shape="software" :count="900" /><p>No requests yet. Questions and needs will appear here.</p></div>
   <template v-else-if="entries">
     <div class="table" :aria-busy="loading">
       <table>
@@ -71,15 +71,15 @@ onMounted(load)
 </template>
 
 <style scoped>
-td { font-size: .95rem; }
+td { font-size: .9rem; }
 .when { min-width: 11.5rem; }
 .question { min-width: 13rem; max-width: 19rem; }
 .answer { min-width: 17rem; max-width: 27rem; }
 .sources { min-width: 12rem; max-width: 17rem; }
-.clip { white-space: pre-line; overflow-wrap: anywhere; }
+.clip { line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
 .short .clip { max-height: 6.4em; overflow: hidden; }
 .answer button { padding: 0; }
 .sources small + small { margin-top: var(--s2); }
 .pager { display: flex; gap: var(--s4); align-items: center; margin-top: var(--s5); }
-@media (max-width: 48rem) { .question, .answer, .sources { max-width: none; } }
+@media (max-width: 52rem) { .question, .answer, .sources { max-width: none; } }
 </style>

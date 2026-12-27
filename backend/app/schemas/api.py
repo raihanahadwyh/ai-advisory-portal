@@ -103,10 +103,18 @@ class ProductOut(BaseModel):
     name: str
     category: str
     reason: str
+    met: list[str]  # the stated requirements it meets, written by code
     price: str
     lead_time_weeks: int
     unmet: list[str]  # always written by code, never by the model
     unmet_preferences: list[str]
+    # Catalogue facts, for the card and the details view
+    use_case: str
+    setting: str
+    payload_kg: float
+    runtime_hours: float
+    lift: bool
+    languages: list[str]
 
 
 class RecommendationOut(BaseModel):

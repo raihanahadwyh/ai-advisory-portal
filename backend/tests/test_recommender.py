@@ -167,6 +167,10 @@ def test_recommendation_separates_exact_and_partial(public, db):
     assert body["status"] == "recommended"
     assert [p["id"] for p in body["exact"]] == ["P01"] and [p["id"] for p in body["partial"]] == ["P02", "P03"]
     assert body["exact"][0]["reason"] == GOOD["P01"] and body["exact"][0]["price"] == "RM80,000 to RM120,000"
+    assert body["exact"][0]["met"] == ["Purpose: delivering medicine or specimens", "Uses lifts"]
+    assert body["partial"][0]["met"] == ["Uses lifts"] and body["partial"][1]["met"] == []
+    product = BY_ID["P01"]
+    assert all(body["exact"][0][f] == getattr(product, f) for f in ("use_case", "setting", "payload_kg", "languages"))
     assert body["exact"][0]["unmet"] == [] and all(p["unmet"] for p in body["partial"])
     entry = db.scalars(select(QueryLog)).one()
     assert (entry.kind, entry.status, entry.sources[0]["product"]) == ("recommendation", "recommended", "P01")

@@ -82,10 +82,12 @@ def to_result(state: RecommendState) -> RecommendationOut:
             name=p.name,
             category=p.category,
             reason=state["reasons"][p.id],
+            met=texts.met(match, needs, language),
             price=texts.price(p, language),
             lead_time_weeks=p.lead_time_weeks,
             unmet=[texts.shortfall(r, match, needs, language) for r in match.unmet],
             unmet_preferences=[texts.shortfall(r, match, needs, language) for r in match.unmet_preferences],
+            **p.model_dump(include={"use_case", "setting", "payload_kg", "runtime_hours", "lift", "languages"}),
         )
 
     return RecommendationOut(

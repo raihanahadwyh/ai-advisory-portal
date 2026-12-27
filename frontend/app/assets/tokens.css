@@ -1,52 +1,42 @@
-/* Every shared design value. The dark set is used by the landing page and the sign-in panel. */
+/* Every shared design value. One dark theme for the public site and the workspace. */
 :root {
-  --font: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-  --text-display: clamp(2.35rem, 5.2vw, 4.1rem);
-  --text-page: clamp(1.6rem, 2.6vw, 2rem);
+  color-scheme: dark;
+  --font: 'Manrope Variable', system-ui, sans-serif;
+  --serif: 'Instrument Serif', Georgia, serif; /* large text only */
+  --text-display: clamp(2.5rem, 6.4vw, 5.25rem);
+  --text-page: clamp(1.7rem, 3vw, 2.35rem);
   --text-section: 1.3rem;
   --text-card: 1.1rem;
-  --text-body: 1rem;
-  --text-small: .875rem;
+  --text-body: .975rem;
+  --text-small: .85rem;
+  --text-label: .72rem;
 
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
-  --radius-control: 5px;
-  --radius-panel: 8px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px; --s9: 96px;
+  --radius-panel: 6px;
+  --radius-control: 10px;
+  --radius-pill: 999px;
   --control-height: 42px;
-  --header-height: 64px;
+  --sidebar: 248px;
+  --topbar: 60px; /* small screens */
   --width: 74rem;
-  --shadow-raised: 0 12px 32px rgb(8 19 18 / .18); /* dialogs and the mobile menu only */
-  --quick: 140ms ease-out;
+  --shadow-raised: 0 24px 64px rgb(0 0 0 / .55);
+  --quick: 180ms ease-out;
+  --calm: 280ms cubic-bezier(.2, .7, .2, 1);
 
-  --page: #f7f9f9;
-  --surface: #fff;
-  --surface-2: #f1f5f4;
-  --ink: #172524;
-  --ink-2: #566461;
-  --line: #e2e9e7;
-  --line-control: #82908d; /* 3:1 against white, so the edge of a field is visible */
-  --accent: #1e766d;
-  --accent-hover: #175e57;
-  --accent-soft: #e4f1ef;
-  --good: #1f704f;
-  --warn: #85560d;
-  --warn-soft: #fbf3e3;
-  --bad: #ae3d3d;
-  --bad-soft: #fbeeee;
-  --focus: var(--accent);
-
-  --night: #081312;
-  --night-2: #0d1d1b;
-  --night-line: #1f3835;
-  --night-ink: #f2f8f7;
-  --night-ink-2: #a5bab6;
-  --night-accent: #4cc9b0;
-  --night-highlight: #c2f3e9;
-}
-.night {
-  --ink: var(--night-ink);
-  --ink-2: var(--night-ink-2);
-  --line: var(--night-line);
-  --focus: var(--night-highlight);
-  color: var(--ink);
-  background: var(--night);
+  --page: #08080b;
+  --surface: #17161d;
+  --raised: #201e28;
+  --hover: #292633;
+  --line: #302d39;
+  --line-control: #6e697d; /* 3:1 against the surface, so the edge of a field is visible */
+  --ink: #f5f3f8;
+  --ink-2: #b7b3c2;
+  --ink-3: #8f8b9b; /* small, minor text. #777480 is slightly too dark to read at this size */
+  --disabled: #777480;
+  --accent: #c3b1f2;
+  --accent-2: #9180c5;
+  --glow: rgb(195 177 242 / .18);
+  --good: #c3b1f2;
+  --warn: #e3c58f;
+  --bad: #f0a3a8;
 }

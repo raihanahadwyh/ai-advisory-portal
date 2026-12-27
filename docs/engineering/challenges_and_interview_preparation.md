@@ -36,6 +36,7 @@ An AI coding assistant wrote the code and ran the investigations below. The brie
 | 11 | The model guessed a condition the user never gave | Fixed and confirmed by a real run |
 | 12 | Every check passed, but a sentence was wrong | Causes fixed; awaiting a rerun |
 | 13 | Thousands of moving particles without slowing the page | Built and tested; not measured on a real graphics card |
+| 14 | Signing out with a conversation open caused an error | Fixed and tested |
 
 ## Challenge 1: A PDF that looked fine contained no text
 
@@ -361,6 +362,27 @@ Reading the reasons exposed a second fault that every automatic check had passed
 
 **Try it:** open the landing page, press *Pause background*, then turn on reduced motion in Windows (Settings, Accessibility, Visual effects) and reload.
 
+## Challenge 14: Signing out with a conversation open caused an error
+
+**1. Context.** The new conversation pages keep their messages while the user moves between pages.
+
+**2. Problem encountered.** On a shared computer, the next person could have seen the last person's conversation. We cleared it at sign-out, and that caused a script error.
+
+**3. Investigation and root cause.** The first version removed the stored list. For a moment the page was still on screen, and it asked for the length of a list that no longer existed. The browser test found this in the console. Nothing looked wrong on the page.
+
+**4. Solutions considered.** Leave the page first and clear afterwards, add checks throughout the page, or **empty the list instead of removing it**.
+
+**5. Implemented solution.** Sign-in and sign-out both set the lists to empty. The page then simply shows no messages.
+
+**6. Verification.** A browser test signs out during a conversation, signs in as another user, and checks that nothing is left. It also reads the console for errors.
+
+**7. Lessons learned.** Clearing data is part of designing where it is kept. And read the console even when the page looks right.
+
+**8. Interview explanation**
+> "Conversations stay in memory while you move around. On a shared computer that's a privacy risk, so we clear them at sign-in and sign-out. My first version removed the state while the page was still using it, which caused an error you could only see in the console. Emptying the list fixed it, and a test now covers it."
+
+**Try it:** ask something, sign out, sign in as the other user, and open the same page.
+
 ---
 
 # Part 2: Decisions
@@ -378,7 +400,7 @@ Full comparisons are in the [ADRs](../architecture/architecture_decisions/README
 | Same-origin proxy | Protected login cookie | No CORS; the cookie can be Strict | Uploads pass through Nuxt | Gateway or load balancer |
 | Safe error messages | No leaks | FastAPI's default validation error repeats what was submitted, which could be a password | Less detail for developers | Same, plus error tracking |
 | Refuse weak secrets | No deployment with "change-me" | The app will not start | Slightly more setup | Secret manager |
-| No server rendering | Every page needs login | Simpler | Blank page until scripts load | Reconsider for public pages |
+| Server rendering for the homepage only | One public page; the rest need a login | The public page appears at once | Two ways of rendering to understand | Same |
 
 All approved features are now built. LangGraph deserves an honest answer: plain Python would also work, and it was chosen to make the branches visible.
 
