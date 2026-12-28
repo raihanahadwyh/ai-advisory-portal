@@ -14,9 +14,9 @@ from app.core.logging import RequestLogMiddleware, configure_logging
 from app.core.upload_limit import UploadLimitMiddleware
 from app.database.session import new_session
 from app.schemas.api import HealthOut
+from app.services.catalogue import load_at_start
 from app.services.documents import fail_interrupted, mark_outdated, retry_quarantined
 from app.services.query_log import delete_expired
-from app.services.recommendations import sync_catalogue
 from app.services.users import seed_accounts
 
 
@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
     with new_session() as db:
         seed_accounts(db, get_settings())
         fail_interrupted(db)
-        sync_catalogue(db)
+        load_at_start(db)
         mark_outdated(db)
         delete_expired(db)
     stop = threading.Event()

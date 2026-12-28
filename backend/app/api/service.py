@@ -1,6 +1,5 @@
 """Public facts about the service, and feedback on results."""
 
-import json
 from collections import Counter
 
 from fastapi import APIRouter
@@ -9,6 +8,7 @@ from app.ai.recommender.texts import TAG_NAMES
 from app.api.deps import CurrentUser, Db
 from app.core.config import get_settings
 from app.schemas.api import FeedbackIn, PurposeOut, ServiceOut
+from app.services.catalogue import active_import
 from app.services.query_log import give_feedback
 from app.services.recommendations import all_products
 
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api", tags=["service"])
 def about(db: Db) -> ServiceOut:
     settings = get_settings()
     products = all_products(db)
-    notes = json.loads(settings.product_tags_file.read_text(encoding="utf-8"))
+    catalogue = active_import(db)
     return ServiceOut(
         contact_email=settings.contact_email,
         contact_phone=settings.contact_phone,
@@ -28,7 +28,7 @@ def about(db: Db) -> ServiceOut:
         max_pages=settings.max_pages,
         products=len(products),
         categories=dict(Counter(p.category for p in products)),
-        catalogue_loaded_on=notes["catalogue_loaded_on"],
+        catalogue_loaded_on=catalogue.created_at if catalogue else None,
         purposes=[PurposeOut(key=tag, **names) for tag, names in TAG_NAMES.items()],
     )
 

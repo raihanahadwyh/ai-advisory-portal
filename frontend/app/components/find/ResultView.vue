@@ -12,6 +12,7 @@ const labels = computed(() => props.reply.products[0]?.criteria.map((c) => c.lab
 const review = useTemplateRef('review')
 const comparison = useTemplateRef<HTMLElement>('comparison')
 const comparing = ref(false)
+const weeks = (n: number | null) => (n === null ? t('not.provided') : t('find.weeks', { n }))
 async function compare() {
   comparing.value = !comparing.value
   await nextTick()
@@ -46,7 +47,7 @@ async function compare() {
             <p><strong>{{ p.count }}.</strong> {{ p.reason }}</p>
             <p><strong>{{ t('find.gap') }}:</strong> {{ p.gap ?? t('find.gap.none') }}.</p>
           </div>
-          <dl><div><dt>{{ t('find.price') }}</dt><dd>{{ p.price }}</dd></div><div><dt>{{ t('find.lead') }}</dt><dd>{{ t('find.weeks', { n: p.lead_time_weeks }) }}</dd></div></dl>
+          <dl><div><dt>{{ t('find.price') }}</dt><dd>{{ p.price }}</dd></div><div><dt>{{ t('find.lead') }}</dt><dd>{{ weeks(p.lead_time_weeks) }}</dd></div></dl>
           <section v-if="!i" class="checks" :aria-label="t('find.why')">
             <h4>{{ t('find.why') }}</h4>
             <ul><li v-for="c in p.criteria" :key="c.label"><span>{{ c.label }}<span v-if="c.preferred" class="hint"> ({{ t('find.wish') }})</span></span><FindCheckMark :result="c.result" :detail="c.detail" /></li></ul>
@@ -70,7 +71,7 @@ async function compare() {
         <tbody>
           <tr v-for="(label, i) in labels" :key="label"><th scope="row">{{ label }}</th><td v-for="p in reply.products" :key="p.id"><FindCheckMark :result="p.criteria[i]!.result" :detail="p.criteria[i]!.detail" /></td></tr>
           <tr><th scope="row">{{ t('find.price') }}</th><td v-for="p in reply.products" :key="p.id">{{ p.price }}</td></tr>
-          <tr><th scope="row">{{ t('find.lead') }}</th><td v-for="p in reply.products" :key="p.id">{{ t('find.weeks', { n: p.lead_time_weeks }) }}</td></tr>
+          <tr><th scope="row">{{ t('find.lead') }}</th><td v-for="p in reply.products" :key="p.id">{{ weeks(p.lead_time_weeks) }}</td></tr>
         </tbody>
       </table>
     </div>

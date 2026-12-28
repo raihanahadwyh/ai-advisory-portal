@@ -136,8 +136,8 @@ def rank(products: list[Product], needs: Needs, weights: Weights | None = None) 
     Order: made for the purpose, how near its purpose is, fewest gaps, then the score.
     """
     weights = weights or Weights()
-    dearest = max(p.price_max for p in products)
-    slowest = max(p.lead_time_weeks for p in products)
+    dearest = max((p.price_max or 0 for p in products), default=0) or 1
+    slowest = max((p.lead_time_weeks or 0 for p in products), default=0) or 1
     matches = []
     for product in products:
         match = Match(product, check(product, needs), distance(product, needs.tags))
@@ -147,8 +147,13 @@ def rank(products: list[Product], needs: Needs, weights: Weights | None = None) 
         match.score = round(
             weights.purpose * (max(covered) if needs.any_purpose else sum(covered) / len(covered))
             + weights.preferences * (sum(wishes) / len(wishes) if wishes else 1)
-            + weights.price * (1 - (product.price_min + product.price_max) / 2 / dearest)
-            + weights.lead_time * (1 - product.lead_time_weeks / slowest),
+            # An unknown price or delivery time earns nothing.
+            + (
+                0
+                if product.price_max is None
+                else weights.price * (1 - (product.price_min + product.price_max) / 2 / dearest)
+            )
+            + (0 if product.lead_time_weeks is None else weights.lead_time * (1 - product.lead_time_weeks / slowest)),
             2,
         )
         matches.append(match)
@@ -195,22 +200,30 @@ def _conditions(product: Product, needs: Needs) -> dict[Requirement, Result]:
         listed = product.setting.lower()
         results[Requirement.SETTING] = Result.UNKNOWN if "cloud" in listed else _known(needs.setting in listed)
     if needs.min_payload_kg:
-        results[Requirement.PAYLOAD] = _known(product.payload_kg >= needs.min_payload_kg)
+        results[Requirement.PAYLOAD] = _known(_at_least(product.payload_kg, needs.min_payload_kg))
     if needs.min_runtime_hours:
-        results[Requirement.RUNTIME] = _known(product.runtime_hours >= needs.min_runtime_hours)
+        results[Requirement.RUNTIME] = _known(_at_least(product.runtime_hours, needs.min_runtime_hours))
     if needs.lift_required:
         results[Requirement.LIFT] = _known(product.lift)
     if needs.languages:
-        results[Requirement.LANGUAGES] = _known(set(needs.languages) <= set(product.languages))
+        spoken = product.languages
+        results[Requirement.LANGUAGES] = _known(None if spoken is None else set(needs.languages) <= set(spoken))
     if needs.max_budget_rm:
-        if product.price_min <= needs.max_budget_rm < product.price_max:
+        if product.price_max is None:
+            results[Requirement.BUDGET] = Result.UNKNOWN
+        elif product.price_min <= needs.max_budget_rm < product.price_max:
             results[Requirement.BUDGET] = Result.UNKNOWN  # depends on the quotation
         else:
             results[Requirement.BUDGET] = _known(product.price_max <= needs.max_budget_rm)
     if needs.max_lead_time_weeks:
-        results[Requirement.LEAD_TIME] = _known(product.lead_time_weeks <= needs.max_lead_time_weeks)
+        results[Requirement.LEAD_TIME] = _known(_at_least(needs.max_lead_time_weeks, product.lead_time_weeks))
     return results
 
 
-def _known(passed: bool) -> Result:
-    return Result.MET if passed else Result.NOT_MET
+def _at_least(value: float | None, wanted: float | None) -> bool | None:
+    return None if value is None or wanted is None else value >= wanted
+
+
+def _known(passed: bool | None) -> Result:
+    """None means that the catalogue does not say."""
+    return Result.UNKNOWN if passed is None else Result.MET if passed else Result.NOT_MET

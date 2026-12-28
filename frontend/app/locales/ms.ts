@@ -114,6 +114,7 @@ export const ms: Record<TextKey, string> = {
   'error.consent_needed': 'Baca dan terima notis dahulu. Muat semula halaman untuk melihatnya.',
   'error.notice_changed': 'Notis telah berubah. Muat semula halaman dan baca sekali lagi.',
   'error.no_such_document': 'Dokumen yang dipilih tidak tersedia. Pilih dokumen lain.',
+  'error.catalogue_unavailable': 'Katalog produk belum tersedia. Minta pentadbir menyemaknya.',
   'error.purpose_needed': 'Pilih sekurang-kurangnya satu tujuan.',
   'error.not_a_pdf': 'Fail ini bukan PDF. Pilih fail PDF.',
   'error.too_large': 'Fail ini terlalu besar. Saiznya {mb} MB dan had maksimum ialah {max} MB. Mampatkan atau pecahkan PDF, kemudian cuba lagi.',

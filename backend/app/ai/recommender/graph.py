@@ -137,6 +137,9 @@ def build_graph(llm: Llm | None, products: list[Product]):
 
     def rank_products(state: RecommendState) -> RecommendState:
         needs, spoken = state["needs"], state["language"]
+        served = {tag for product in products for tag in product.primary_tags}
+        if needs.purpose == "known" and not served & set(needs.tags):
+            needs = needs.model_copy(update={"purpose": "not_covered"})  # a new catalogue may not have this purpose
         matches = rank(products, needs)
         shown = matches[:TOP]
         if needs.purpose != "known":
@@ -146,7 +149,10 @@ def build_graph(llm: Llm | None, products: list[Product]):
             status, outcome, message = "recommended", "matched", None
         else:
             status, outcome, message = "recommended", "closest", texts.MESSAGES["closest"][spoken]
-        return {"matches": matches, "shown": shown, "status": status, "outcome": outcome, "message": message}
+        return {
+            "needs": needs, "matches": matches, "shown": shown, "status": status, "outcome": outcome,
+            "message": message,
+        }  # fmt: skip
 
     def explain(state: RecommendState) -> RecommendState:
         needs, spoken, shown = state["needs"], state["language"], state["shown"]

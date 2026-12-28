@@ -116,6 +116,7 @@ export const en = {
   'error.consent_needed': 'Read and accept the notice first. Refresh the page to see it.',
   'error.notice_changed': 'The notice has changed. Refresh the page and read it again.',
   'error.no_such_document': 'The chosen documents are not available. Choose others.',
+  'error.catalogue_unavailable': 'The product catalogue is not available yet. Ask an administrator to check it.',
   'error.purpose_needed': 'Choose at least one purpose.',
   'error.not_a_pdf': 'This file is not a PDF. Choose a PDF file.',
   'error.too_large': 'This file is too large. It is {mb} MB and the maximum is {max} MB. Compress or split the PDF, then try again.',

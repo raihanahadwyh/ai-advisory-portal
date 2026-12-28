@@ -1,6 +1,7 @@
 """Command-line tasks.
 
 python -m app.cli index   Inspect and index every PDF in data/documents. Safe to run again: it continues.
+python -m app.cli catalogue   Check data/catalogue.csv and show the report. Add --import to put it in use.
 python -m app.cli eval    Ask the evaluation questions and report the results.
 """
 
@@ -19,8 +20,10 @@ from app.ai.recommender.ranking import MatchClass
 from app.ai.workflow import Trace
 from app.core.config import REPO_ROOT, get_settings
 from app.core.errors import AppError
+from app.csv_import.pipeline import to_csv
 from app.database.models import Document, DocumentChunk, DocumentStatus, User
 from app.database.session import new_session
+from app.services.catalogue import active_import, check_file, in_use, load_at_start, put_in_use
 from app.services.documents import (
     chunk_progress,
     mark_outdated,
@@ -31,7 +34,7 @@ from app.services.documents import (
 )
 from app.services.questions import run_workflow, to_answer
 from app.services.recommendations import run_workflow as run_recommendation
-from app.services.recommendations import sync_catalogue, to_result
+from app.services.recommendations import to_result
 from app.services.users import seed_accounts
 
 EVALS = Path(__file__).parents[1] / "evals"
@@ -175,7 +178,7 @@ def evaluate_recommendations(pause: float, only: str | None, show: bool) -> int:
     failures = []
     print(f"{get_settings().llm_model}, scenario set {data['version']}\n")
     with new_session() as db:
-        sync_catalogue(db)
+        load_at_start(db)
         for case in data["cases"]:
             if only and only not in case["id"]:
                 continue
@@ -235,10 +238,58 @@ def _report(totals: dict[str, list[bool]], failures: list[str]) -> None:
     print("\nAlso read the answers yourself (add --show). These checks do not prove that each sentence is right.")
 
 
+def catalogue(file: str | None, use: bool, accept: bool, show_cleaned: bool) -> int:
+    """Check a catalogue. It is put in use only when asked, and never with an error in it."""
+    settings = get_settings()
+    path = settings.catalogue_file
+    if file:
+        # Only a file inside the data folder: a name, not a path.
+        if Path(file).name != file or "\\" in file:
+            print("Give the name of a file in the data folder, without a path.")
+            return 1
+        path = settings.catalogue_file.parent / file
+    try:
+        candidate = check_file(path)
+    except OSError:
+        print(f"{path.name} or product_tags.json was not found in the data folder.")
+        return 1
+    report = candidate.report
+    print(report.text())
+    print(f"Products      {len(candidate.products)} can be recommended")
+    if show_cleaned:
+        print("\nCleaned copy\n" + to_csv(candidate.cleaned.records))
+    with new_session() as db:
+        active = active_import(db)
+        print(f"In use now    {active.filename}, SHA-256 {active.sha256[:12]}..." if active else "In use now    none")
+        if not report.importable:
+            print("\nNothing was changed. Correct the errors and check again.")
+            return 1
+        if in_use(db, candidate):
+            print("\nThis file is already in use.")
+            return 0
+        if file:
+            print("\nThis was only a check. To use this file, save it as data/catalogue.csv.")
+            return 0
+        if not use:
+            print("\nNothing was changed. To use this file, add --import.")
+            return 0
+        if report.needs_a_person and not accept:
+            print("\nNothing was changed. Read the warnings. To accept them, add --import --accept-warnings.")
+            return 1
+        put_in_use(db, candidate)
+    print("\nThe new catalogue is in use. No restart is needed.")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("index", help="index the official PDFs")
+    table = commands.add_parser("catalogue", help="check data/catalogue.csv, and put it in use with --import")
+    table.add_argument("--file", help="check another file in the data folder, without using it")
+    table.add_argument("--import", dest="use", action="store_true", help="put the checked catalogue in use")
+    table.add_argument("--accept-warnings", action="store_true", help="you have read the warnings")
+    table.add_argument("--cleaned", action="store_true", help="print the cleaned copy")
     for name, subject in (("eval", "document questions"), ("eval-recommend", "product recommendations")):
         evaluation = commands.add_parser(name, help=f"evaluate {subject}")
         evaluation.add_argument("--pause", type=float, default=12, help="seconds between cases, for free-tier limits")
@@ -247,6 +298,8 @@ def main() -> int:
     arguments = parser.parse_args()
     if arguments.command == "index":
         return index(REPO_ROOT / "data" / "documents")
+    if arguments.command == "catalogue":
+        return catalogue(arguments.file, arguments.use, arguments.accept_warnings, arguments.cleaned)
     run = evaluate if arguments.command == "eval" else evaluate_recommendations
     return run(arguments.pause, arguments.only, arguments.show)
 

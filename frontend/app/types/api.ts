@@ -11,7 +11,7 @@ export interface ServiceInfo {
   max_pages: number
   products: number
   categories: Record<string, number>
-  catalogue_loaded_on: string
+  catalogue_loaded_on: string | null
   purposes: { key: string; ms: string; en: string }[]
 }
 
@@ -98,13 +98,14 @@ export interface Product {
   gap: string | null
   criteria: { label: string; result: CheckResult; detail: string; preferred: boolean }[]
   price: string
-  lead_time_weeks: number
+  // null: the catalogue does not say
+  lead_time_weeks: number | null
   use_case: string
   setting: string
-  payload_kg: number
-  runtime_hours: number
-  lift: boolean
-  languages: string[]
+  payload_kg: number | null
+  runtime_hours: number | null
+  lift: boolean | null
+  languages: string[] | null
 }
 export interface Requirement { key: string; tags: string[]; label: string; state: 'stated' | 'preferred' | 'assumed'; basis: string | null }
 export interface Recommendation {

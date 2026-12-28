@@ -15,19 +15,19 @@ const groups = computed(() => {
   const p = product.value
   if (!p) return []
   const missing = t('not.provided')
-  const spoken = p.languages.map((code) => t(`lang.${code as 'BM' | 'EN' | 'ZH' | 'TA'}`)).join(', ')
+  const spoken = p.languages?.map((code) => t(`lang.${code as 'BM' | 'EN' | 'ZH' | 'TA'}`)).join(', ') ?? missing
   return [
     { name: t('facts.spec'), facts: [
       [t('facts.use'), words.use(p)], [t('facts.setting'), words.setting(p.setting)],
       // Software carries nothing, has no battery and does not use lifts.
       ...(p.category === 'Software' ? [] : [
-        [t('facts.payload'), p.payload_kg ? `${p.payload_kg} kg` : t('facts.payload.none')], [t('facts.runtime'), t('facts.hours', { n: p.runtime_hours })], [t('facts.lift'), t(p.lift ? 'yes' : 'no')],
+        [t('facts.payload'), p.payload_kg === null ? missing : p.payload_kg ? `${p.payload_kg} kg` : t('facts.payload.none')], [t('facts.runtime'), p.runtime_hours === null ? missing : t('facts.hours', { n: p.runtime_hours })], [t('facts.lift'), p.lift === null ? missing : t(p.lift ? 'yes' : 'no')],
       ]),
       [t('facts.languages'), spoken],
     ] },
     { name: t('facts.cost'), facts: [
-      [t('find.price'), p.price], [t('facts.includes'), missing], [t('find.lead'), t('find.weeks', { n: p.lead_time_weeks })], [t('facts.vendor'), missing],
-      [t('facts.warranty'), missing], [t('facts.maintenance'), missing], [t('facts.updated'), missing], [t('facts.loaded'), service.value ? day(service.value.catalogue_loaded_on) : '…'],
+      [t('find.price'), p.price], [t('facts.includes'), missing], [t('find.lead'), p.lead_time_weeks === null ? missing : t('find.weeks', { n: p.lead_time_weeks })], [t('facts.vendor'), missing],
+      [t('facts.warranty'), missing], [t('facts.maintenance'), missing], [t('facts.updated'), missing], [t('facts.loaded'), service.value?.catalogue_loaded_on ? day(service.value.catalogue_loaded_on) : '…'],
     ] },
     { name: t('facts.safety'), facts: [[t('facts.certificate'), missing]] },
   ]

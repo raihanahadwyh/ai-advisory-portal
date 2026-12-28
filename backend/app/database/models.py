@@ -3,7 +3,17 @@ from datetime import datetime
 from enum import StrEnum
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    LargeBinary,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -186,7 +196,7 @@ class AuditEvent(Base):
 
 
 class ProductRecord(Base):
-    """The official catalogue, copied from data/catalogue.csv at every start. Prices are in RM."""
+    """The catalogue in use, written only by services/catalogue.py. Prices are in RM. Empty means not stated."""
 
     __tablename__ = "products"
 
@@ -195,13 +205,29 @@ class ProductRecord(Base):
     category: Mapped[str] = mapped_column(String(100))
     use_case: Mapped[str] = mapped_column(Text)
     setting: Mapped[str] = mapped_column(String(50))
-    payload_kg: Mapped[float]
-    runtime_hours: Mapped[float]
-    lift: Mapped[bool]
-    languages: Mapped[list[str]] = mapped_column(ARRAY(String(2)))
-    price_min: Mapped[int]
-    price_max: Mapped[int]
+    payload_kg: Mapped[float | None]
+    runtime_hours: Mapped[float | None]
+    lift: Mapped[bool | None]
+    languages: Mapped[list[str] | None] = mapped_column(ARRAY(String(2)))
+    price_min: Mapped[int | None]
+    price_max: Mapped[int | None]
     price_per_site: Mapped[bool]
-    lead_time_weeks: Mapped[int]
+    lead_time_weeks: Mapped[int | None]
     primary_tags: Mapped[list[str]] = mapped_column(ARRAY(String(40)))
     related_tags: Mapped[list[str]] = mapped_column(ARRAY(String(40)))
+
+
+class CatalogueImport(Base):
+    """Every catalogue that was put in use: the original file, the cleaned copy and the report. One is active."""
+
+    __tablename__ = "catalogue_imports"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    active: Mapped[bool]
+    filename: Mapped[str] = mapped_column(String(255))
+    sha256: Mapped[str] = mapped_column(String(64))
+    tags_sha256: Mapped[str] = mapped_column(String(64))
+    original: Mapped[bytes] = mapped_column(LargeBinary)
+    cleaned: Mapped[str] = mapped_column(Text)
+    report: Mapped[dict] = mapped_column(JSONB)

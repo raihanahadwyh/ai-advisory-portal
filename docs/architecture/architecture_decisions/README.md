@@ -23,3 +23,4 @@
 | [0019](0019-centred-home-page.md) | Centred home page with full-screen particles | Yes; replaces part of 0014 |
 | [0020](0020-notice-before-use.md) | A notice before the first use | Yes |
 | [0021](0021-when-the-ai-service-is-busy.md) | Backup model, one time limit, earlier results | Yes |
+| [0022](0022-checked-catalogue-imports.md) | A catalogue is checked before it is used | Yes |

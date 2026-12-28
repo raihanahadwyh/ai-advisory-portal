@@ -8,7 +8,7 @@ const service = useService()
 const { day } = useDates()
 const page = computed(() => pages[props.name][lang.value])
 const complete = (text: string) => fill(text, {
-  days: service.value?.log_retention_days ?? '…', n: service.value?.products ?? '…', date: service.value ? day(service.value.catalogue_loaded_on) : '…',
+  days: service.value?.log_retention_days ?? '…', n: service.value?.products ?? '…', date: service.value?.catalogue_loaded_on ? day(service.value.catalogue_loaded_on) : '…',
 })
 useHead({ title: () => page.value.title })
 </script>

@@ -1,15 +1,14 @@
 """Recommends catalogue products for one need and records the outcome."""
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.gemini import AiError, Llm
 from app.ai.recommender import texts
-from app.ai.recommender.catalogue import Product, load_catalogue
+from app.ai.recommender.catalogue import Product
 from app.ai.recommender.graph import RecommendState, build_graph, drop_lift_question
 from app.ai.recommender.ranking import Criterion, Match, Needs, Requirement, Result, check
 from app.ai.workflow import Trace
-from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.privacy import mask_identifiers
 from app.database.models import ProductRecord, QueryLog, User
@@ -25,17 +24,13 @@ from app.services import saved
 from app.services.query_log import check_rate, check_recalculation_rate, logged_request, own_entry
 
 
-def sync_catalogue(db: Session) -> None:
-    """The CSV is the source of truth, so the table is replaced at every start."""
-    settings = get_settings()
-    products = load_catalogue(settings.catalogue_file, settings.product_tags_file)
-    db.execute(delete(ProductRecord))
-    db.add_all(ProductRecord(**product.model_dump(mode="json")) for product in products)
-    db.commit()
-
-
 def all_products(db: Session) -> list[Product]:
     return [Product.model_validate(r) for r in db.scalars(select(ProductRecord).order_by(ProductRecord.id))]
+
+
+def _require_products(db: Session) -> None:
+    if db.scalar(select(ProductRecord.id).limit(1)) is None:
+        raise AppError(503, "catalogue_unavailable", "The product catalogue is not available yet.")
 
 
 def run_workflow(db: Session, llm: Llm, request: str, already_asked: bool, trace: Trace) -> RecommendState:
@@ -51,6 +46,7 @@ def recommend(
         raise AppError(404, "not_found", "That request can no longer be continued. Please start again.")
     if category is not None and (parent is None or category not in texts.CATEGORIES):
         raise AppError(422, "invalid_request", "Choose one of the suggested replies.")
+    _require_products(db)
     check_rate(user)
     need = mask_identifiers(need.strip())
     request = f"{parent.question}\n{need}" if parent else need
@@ -68,6 +64,7 @@ def recommend(
 
 def recalculate(db: Session, user: User, reference: str, needs: Needs) -> RecommendationOut:
     """Apply the user's corrections. Rules only: no AI call, so the result is immediate and repeatable."""
+    _require_products(db)
     check_recalculation_rate(user)
     parent = own_entry(db, user, reference)
     if parent.kind != "recommendation" or "needs" not in parent.details:

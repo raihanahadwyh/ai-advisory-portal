@@ -210,13 +210,14 @@ class ProductOut(BaseModel):
     gap: str | None  # the main one
     criteria: list[CriterionOut]
     price: str
-    lead_time_weeks: int
+    # Empty: the catalogue does not say.
+    lead_time_weeks: int | None
     use_case: str
     setting: str
-    payload_kg: float
-    runtime_hours: float
-    lift: bool
-    languages: list[str]
+    payload_kg: float | None
+    runtime_hours: float | None
+    lift: bool | None
+    languages: list[str] | None
 
 
 class RequirementOut(BaseModel):
@@ -271,5 +272,5 @@ class ServiceOut(BaseModel):
     max_pages: int
     products: int
     categories: dict[str, int]
-    catalogue_loaded_on: str
+    catalogue_loaded_on: datetime | None
     purposes: list[PurposeOut]

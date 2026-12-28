@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from app.ai.gemini import AiError
-from app.ai.recommender.catalogue import NeedTag, load_catalogue
+from app.ai.recommender.catalogue import NeedTag
 from app.ai.recommender.description import describes
 from app.ai.recommender.graph import Reasons, Understanding, interpret
 from app.ai.recommender.ranking import NEARBY, TOP, Needs, Requirement, Weights, rank
@@ -13,12 +13,13 @@ from app.api.recommendations import language_model
 from app.core.config import REPO_ROOT
 from app.database.models import ProductRecord, QueryLog
 from app.main import app
+from app.services.catalogue import check_file
 from tests.conftest import sign_in
 from tests.fakes import FakeLlm
 
 URL = "/api/recommendations"
 T = NeedTag
-PRODUCTS = load_catalogue(REPO_ROOT / "data" / "catalogue.csv", REPO_ROOT / "data" / "product_tags.json")
+PRODUCTS = check_file(REPO_ROOT / "data" / "catalogue.csv").products
 BY_ID = {p.id: p for p in PRODUCTS}
 
 

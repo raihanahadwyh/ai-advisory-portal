@@ -2,7 +2,7 @@
 
 A portal for a fictional Malaysian agency, Agensi Teknologi Awam (ATA). After login, users ask questions about official documents and see the page and words behind each answer, or describe a need and get matches from an 18-item catalogue. Administrators manage the documents and read the query log. The interface is in Bahasa Melayu and English, light or dark.
 
-> **Status: in development.** Both features work and have been evaluated on small question sets. Results and limits are in the [implementation status](docs/architecture/implementation_status.md).
+> **Status: complete for the assessment.** Both features work and have been evaluated on small question sets. Results and limits are in the [implementation status](docs/architecture/implementation_status.md).
 
 ## Architecture
 
@@ -105,6 +105,17 @@ docker compose exec backend python -m app.cli index
 The command waits for the malware scanner, then inspects and indexes each file. Indexing takes about 10 minutes, because it is paced to stay within the free per-minute limit. If it stops at a limit, run it again later and it continues.
 
 **Free-tier limits.** The defaults were chosen to fit figures reported for late 2026: 500 Flash-Lite requests and 1,000 embeddings a day. Indexing uses 583 embeddings. Each question uses three Flash-Lite requests (screen, answer, check) and one embedding. A need uses two, and changing its requirements uses none. Set `VERIFY_ANSWERS=false` to save the third request. Check your own limits in Google AI Studio.
+
+## Change the product catalogue
+
+A new `data/catalogue.csv` is checked and cleaned before it is used. A file with a mistake never replaces the catalogue in use.
+
+```bash
+docker compose exec backend python -m app.cli catalogue            # check and show the report
+docker compose exec backend python -m app.cli catalogue --import   # put it in use
+```
+
+New products also need their purposes in `data/product_tags.json`. Rules, schema and common problems: [CSV data pipeline](docs/architecture/csv_data_pipeline.md).
 
 ## Test
 

@@ -48,7 +48,9 @@ def schema():
 def clean():
     with get_engine().begin() as connection:
         connection.execute(
-            text("TRUNCATE users, documents, document_pages, query_logs, audit_events RESTART IDENTITY CASCADE")
+            text(
+                "TRUNCATE users, documents, document_pages, query_logs, audit_events, products, catalogue_imports RESTART IDENTITY CASCADE"
+            )
         )
     for path in get_settings().storage_dir.glob("*"):
         path.unlink()
