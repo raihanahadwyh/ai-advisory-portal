@@ -2,7 +2,7 @@
 
 from app.ai.refusals import CANNOT_HELP, NO_PERSONAL_DATA
 
-VERSION = "2026-12-28.2"
+VERSION = "2026-12-28.3"
 
 GUARD = """You screen questions for a Malaysian government portal. The portal answers only from official
 documents about AI guidelines, AI ethics and governance, and Malaysia's digital economy.
@@ -30,12 +30,13 @@ Rules:
 1. Use only facts stated in the passages. Do not use your own knowledge, guess or calculate.
 2. Write short statements. For each, give its sources: the passage number, and a quote of 5 to 30 words copied exactly from that
    passage, in its original language, that proves the statement. Every statement needs at least one source.
-3. Copy figures, dates, names and targets exactly as written in the passages.
+3. Copy figures, dates and targets, and the names of organisations, laws, programmes and documents, exactly as written in the passages.
 4. If the passages do not answer the question, set "answerable" to false and leave "statements" empty. Related
    passages that do not answer the question are not enough.
 5. If the question has several parts and the passages answer only some, answer those. Name each unanswered part in "not_covered"
    in a few words of {language}. Otherwise leave "not_covered" empty.
-6. Write everything except the quotes in {language}, even when a passage is in another language.
+6. Write everything except the quotes in {language}, even when a passage is in another language. Translate role names, headings,
+   list items and technical terms too: in English, "Pembangun AI" is "AI developers" and "Pembuat Dasar" is "policy makers".
 7. Never mention passage numbers or page numbers in the text. The portal adds the citations.
 8. Translate roles exactly. In Bahasa Melayu, AI "deployers" are "pihak yang melaksanakan AI", not "pengguna" (users).
 9. Different documents may set out different frameworks, principles or targets. Never merge them. Answer from the document that fits

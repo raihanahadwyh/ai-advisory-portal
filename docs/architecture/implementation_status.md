@@ -79,7 +79,7 @@ Tested on 28 December in Chromium against the real backend, with the real ClamAV
 
 | Check | Result |
 |---|---|
-| End-to-end browser checks, both roles, final version | 256 of 257; the miss was a script that counted a list before it loaded, and 5 of 5 repeats were right |
+| End-to-end browser checks, both roles, final version | 257 of 257 |
 | Backend tests, final version | 622 of 622 |
 | Accessibility scan (axe-core, WCAG 2.2 AA rules), light and dark | No violations on 24 views in each theme |
 | Sideways scrolling at 1366, 768, 393, 360 and 320 pixels | None on 14 pages and states |
@@ -111,7 +111,9 @@ Gemini was overloaded for part of both runs (errors 503 and 504). The backup mod
 | Avatar for overflow calls: "not known" | The verb "take" is not in the description of P06 | Common verbs are ignored when a condition is compared with a description |
 | Night patrol outdoors: "not known" for P07 | The catalogue does not say that P07 works at night, so the portal was right | That expectation was removed; the first product is still checked |
 
-These changes are tested with a stand-in for Gemini. **The six cases have not yet been rerun with real Gemini.**
+The candidate reran the affected cases with real Gemini on 28 December: the other five misses passed, and so did the related cases on the AIGE and on needs the catalogue does not cover. The night patrol case was not rerun; only its expectation changed.
+
+A later test showed Malay role names left untranslated in an English answer. The prompt now asks for them to be translated (2026-12-28.3). **Not yet rerun with real Gemini.**
 
 **Not tested here:** real Gemini with the latest prompts, Docker with this version, the download of official virus signatures, a projector, Safari, Firefox, and people who use assistive technology. The results further above belong to earlier prompts.
 
