@@ -29,6 +29,7 @@ from app.database.models import (
     DocumentPage,
     DocumentStatus,
     ExtractionMethod,
+    QueryLog,
     User,
 )
 from app.database.session import new_session
@@ -406,6 +407,7 @@ def review(db: Session, document_id: int, actor: User, decision: str) -> Documen
         audit.record(db, "review", "rejected", document, actor)
         db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
         db.execute(delete(DocumentPage).where(DocumentPage.document_id == document_id))
+        _forget_quotes(db, document_id)
         db.commit()
         inspection.remove_files(document)
         return document
@@ -457,9 +459,20 @@ def delete_document(db: Session, document_id: int, actor: User) -> None:
     document = get_document(db, document_id)
     _refuse_if_busy(document)
     audit.record(db, "deleted", "deleted", document, actor, status=document.status)
+    _forget_quotes(db, document_id)
     db.delete(document)
     db.commit()
     inspection.remove_files(document)
+
+
+def _forget_quotes(db: Session, document_id: int) -> None:
+    """Saved answers hold passages. The log keeps the question and the answer, but not a deleted document's words."""
+    db.execute(
+        update(QueryLog)
+        .where(QueryLog.details["documents"].contains([document_id]), QueryLog.details.has_key("reply"))
+        .values(details=QueryLog.details - "reply")
+        .execution_options(synchronize_session=False)
+    )
 
 
 def _refuse_if_busy(document: Document) -> None:

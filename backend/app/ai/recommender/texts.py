@@ -7,7 +7,7 @@ from app.ai.recommender.catalogue import NeedTag, Product
 from app.ai.recommender.ranking import SOFTWARE, Criterion, Match, MatchClass, Needs, Requirement, Result
 from app.ai.refusals import CANNOT_HELP, NO_PERSONAL_DATA
 
-VERSION = "2026-12-28.2"
+VERSION = "2026-12-28.3"
 
 TAG_NAMES: dict[NeedTag, dict[Language, str]] = {
     NeedTag.MEDICINE_DELIVERY: {"en": "delivering medicine or specimens", "ms": "penghantaran ubat atau spesimen"},
@@ -56,7 +56,9 @@ the technology should do. Never guess.
 "any_purpose": true only if the request names one broad need and the tags are different ways to read it, such as "cleaning".
 false if the user needs every tag.
 
-"not_covered": true only if the purpose is clear but no tag fits it. Then put the one or two nearest tags in "tags".
+"not_covered": true only if the purpose is clear but no tag fits it. Then leave "tags" empty.
+"nearest": if "not_covered" is true, always the one or two tags whose work or place is most like the request, even if only
+loosely, such as food_delivery for a machine that cooks. Otherwise an empty list.
 
 Conditions. Fill in only what the request states or plainly implies; otherwise use null or an empty list.
 - setting: "indoor" or "outdoor", only if the request says so in words. Never infer it from the kind of place.
@@ -151,6 +153,12 @@ _FLOORS = re.compile(
     re.IGNORECASE,
 )
 _LIFT = re.compile(r"\b(?:lifts?|elevators?|lif)\b", re.IGNORECASE)
+
+
+def mentions_medicine(request: str) -> bool:
+    words = r"medicines?|medications?|drugs?|pharmac\w*|specimens?|samples?|blood|vaccines?"
+    malay = r"ubat|ubatan|ubat-ubatan|farmasi|spesimen|sampel|darah|vaksin"
+    return bool(re.search(rf"\b({words}|{malay})\b", request, re.I))
 
 
 def mentions_setting(request: str, setting: str) -> bool:

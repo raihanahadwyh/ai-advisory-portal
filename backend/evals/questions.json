@@ -1,5 +1,5 @@
 {
- "version": "2026-12-26",
+ "version": "2026-12-28",
  "note": "Drafted by the AI assistant from the documents. Expected pages use PDF page numbers and need human review.",
  "documents": {
   "jdn": "d5cca3a1d9e9b15ff55fab2da6316f81d40050a87c07b33671a33e4a69f76a1b",
@@ -312,6 +312,7 @@
      50,
      61,
      62,
+     84,
      127,
      128
     ],

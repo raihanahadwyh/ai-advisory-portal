@@ -31,6 +31,7 @@ class Understanding(Conditions):
     decision: Literal["in_scope", "off_topic", "unsafe", "personal_data"]
     language: Language
     not_covered: bool = False
+    nearest: list[NeedTag] = []
     question: str | None = None
 
 
@@ -76,7 +77,11 @@ def interpret(found: Understanding, request: str) -> tuple[Needs, dict[Requireme
     """Keep only what the user's words support. A floor count suggests a lift, so it becomes an open question."""
     needs = Needs.model_validate(found.model_dump(include=set(Conditions.model_fields)))
     notes, basis = [], {}
-    needs.tags = list(dict.fromkeys(needs.tags))
+    needs.tags = list(dict.fromkeys(needs.tags or (found.nearest[:2] if found.not_covered else [])))
+    both = {NeedTag.HEAVY_TRANSPORT, NeedTag.MEDICINE_DELIVERY} <= set(needs.tags)
+    if both and not texts.mentions_medicine(request):  # "heavy medical supplies" is one need, not two
+        notes.append("Ignored a guessed purpose: medicine_delivery")
+        needs.tags.remove(NeedTag.MEDICINE_DELIVERY)
     needs.any_purpose = needs.any_purpose and len(needs.tags) > 1
     if needs.setting and not texts.mentions_setting(request, needs.setting):
         notes.append(f"Ignored a guessed setting: {needs.setting}")

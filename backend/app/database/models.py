@@ -61,6 +61,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(254), unique=True)  # stored in lower case
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(10))
+    consent_version: Mapped[str | None] = mapped_column(String(40))  # the notice they agreed to
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

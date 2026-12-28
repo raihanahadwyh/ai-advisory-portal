@@ -13,7 +13,7 @@ erDiagram
 ```
 
 ### users
-`id`, `email` (unique, lower case), `password_hash` (Argon2), `role` (`admin` or `public`, enforced by a check), `created_at`
+`id`, `email` (unique, lower case), `password_hash` (Argon2), `role` (`admin` or `public`, enforced by a check), `consent_version` and `consent_at` (which notice the user accepted, and when), `created_at`
 
 ### documents
 | Column | Purpose |

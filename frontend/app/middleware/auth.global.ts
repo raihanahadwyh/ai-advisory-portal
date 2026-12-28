@@ -12,6 +12,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const user = await auth.check()
   if (!user) return to.path === '/login' ? undefined : navigateTo({ path: '/login', query: { next: to.path } })
   if (to.path === '/login') return navigateTo('/overview')
+  if (to.path === '/consent') return user.notice ? undefined : navigateTo('/overview')
+  if (user.notice) return navigateTo({ path: '/consent', query: { next: to.path } })
   const adminOnly = to.path === '/documents' || to.path.startsWith('/admin')
   if (adminOnly && user.role !== 'admin') return navigateTo('/overview')
 })

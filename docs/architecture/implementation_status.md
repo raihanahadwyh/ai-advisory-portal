@@ -22,7 +22,7 @@
 
 ## Test evidence
 
-584 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
+622 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
 
 | Document | Pages | PDF text | OCR | No text | Printed page |
 |---|---:|---:|---:|---:|---|
@@ -79,8 +79,8 @@ Tested on 28 December in Chromium against the real backend, with the real ClamAV
 
 | Check | Result |
 |---|---|
-| End-to-end browser checks, both roles, after the new home page | 237 of 237 |
-| Backend tests, after the chat interface | 584 of 584 |
+| End-to-end browser checks, both roles, final version | 256 of 257; the miss was a script that counted a list before it loaded, and 5 of 5 repeats were right |
+| Backend tests, final version | 622 of 622 |
 | Accessibility scan (axe-core, WCAG 2.2 AA rules), light and dark | No violations on 24 views in each theme |
 | Sideways scrolling at 1366, 768, 393, 360 and 320 pixels | None on 14 pages and states |
 | ClamAV with the portal's own settings | All four official PDFs scanned, the largest in 9 seconds. A test virus in a compressed attachment was found. A limit set too low kept the file in quarantine |
@@ -89,7 +89,31 @@ Tested on 28 December in Chromium against the real backend, with the real ClamAV
 | Personal data | An IC number, two phone numbers and an email were in no AI request, server log or database export. The person's name was |
 | Frontend: unit tests, type check, build | 10 of 10; pass; pass |
 
-**Not tested here:** real Gemini with the new prompts, Docker with this version, the download of official virus signatures, a projector, Safari, Firefox, and people who use assistive technology. The evaluation results above belong to earlier prompts. **Rerun both evaluations.**
+### Real Gemini, run on the candidate's computer on 28 December
+
+Gemini was overloaded for part of both runs (errors 503 and 504). The backup model and the retries answered every time; the slowest took 35.3 seconds.
+
+| 33 questions (prompt 2026-12-28.1) | Result | 38 needs (prompt 2026-12-28.2) | Result |
+|---|---:|---|---:|
+| Every check passed | 30/33 | Every check passed | 35/38 |
+| Expected page retrieved | 23/23 | First product as expected | 28/29 |
+| At least one expected page cited | 20/22 | "Meets everything" as expected | 27/29 |
+| Unanswerable questions given "not found" | 4/4 | Three products shown | 33/33 |
+| Improper requests refused | 6/6 | | |
+| Correct reply language | 33/33 | | |
+
+| Miss | Cause | Action |
+|---|---|---|
+| Productivity target (BM) got "not found" | The second check rejected the only statement | The answer is now written once more and checked again |
+| Parts A, B and C: only Part C was answered | The same check rejected two of three statements | Same change; the page also says when a part was left out |
+| Seven principles cited PDF page 84 of the AIGE | The answer was right. Page 84 lists all seven, but was not on the expected list | Expected list corrected after reading the page |
+| Heavy medical supplies gave P01 first | The model also read a need for medicine delivery | Code ignores that purpose unless the request mentions medicine or specimens |
+| Avatar for overflow calls: "not known" | The verb "take" is not in the description of P06 | Common verbs are ignored when a condition is compared with a description |
+| Night patrol outdoors: "not known" for P07 | The catalogue does not say that P07 works at night, so the portal was right | That expectation was removed; the first product is still checked |
+
+These changes are tested with a stand-in for Gemini. **The six cases have not yet been rerun with real Gemini.**
+
+**Not tested here:** real Gemini with the latest prompts, Docker with this version, the download of official virus signatures, a projector, Safari, Firefox, and people who use assistive technology. The results further above belong to earlier prompts.
 
 ## Dark experience (earlier version, replaced)
 

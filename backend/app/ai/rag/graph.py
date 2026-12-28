@@ -2,11 +2,14 @@
 
 language -> guard -> retrieve -> generate -> validate -> verify -> END
               |          |          |   ^        |          |
-            refuse    not_found     |   +--retry-+       not_found
+            refuse    not_found     |   +--retry-+----------+--> not_found
                                  not_found
 
 validate is code: every statement needs a quote that really is in the passage, and its figures must be there too.
 verify is a second model call that sees only the statements and their passages. Neither can add anything.
+
+The second check is strict and sometimes objects to a good statement. The answer is then written once more and checked
+again, and the version with more accepted statements is used. A statement is only ever shown if a check accepted it.
 """
 
 from collections.abc import Callable, Sequence
@@ -82,6 +85,8 @@ class QaState(TypedDict, total=False):
     not_covered: list[str]
     separate: list[int]  # IDs of other documents with their own answer
     verified: bool
+    accepted: dict | None  # what the second check accepted, while the answer is written once more
+    left_out: bool  # it still objected to something
     trace: Trace
 
 
@@ -124,6 +129,10 @@ def build_graph(
             return {"draft": call_model(llm, state["trace"], instructions, content, Draft), "attempts": attempts}
         except InvalidOutput:
             return {"draft": None, "attempts": attempts}
+        except AiError:
+            if not state.get("accepted"):
+                raise
+            return {"draft": None, "attempts": MAX_ATTEMPTS}  # keep the statements that were already accepted
 
     def validate(state: QaState) -> QaState:
         draft, evidence, spoken = state["draft"], state["evidence"], state["language"]
@@ -163,14 +172,31 @@ def build_graph(
             wrong = set(call_model(llm, state["trace"], prompts.VERIFY, content, Verdict).unsupported)
         except AiError as exc:  # the answer passed the code's checks, so show it and say that this one is missing
             state["trace"].problems.append(f"Not verified: {exc}")
+            if "accepted" in state:  # it objected to the first version, so an unchecked second one is not enough
+                return state["accepted"] or {"statements": [], "problems": []}
             return {"verified": False}
-        if wrong:
-            state["trace"].problems.append(f"Removed because the passages do not support them: {sorted(wrong)}")
-        return {
+        rejected = [s.text for n, s in enumerate(statements, 1) if n in wrong]
+        result = {
             "verified": True,
+            "status": "answered",
             "intro": None if 0 in wrong else state["intro"],
             "statements": [s for n, s in enumerate(statements, 1) if n not in wrong],
+            "not_covered": state["not_covered"],
+            "separate": state["separate"],
+            "left_out": bool(rejected),
+            "problems": [],
         }
+        if rejected:
+            state["trace"].problems.append(f"The passages do not support: {rejected}")
+            if state["attempts"] < MAX_ATTEMPTS:
+                advice = "Cite the passage that proves every part of it, stay closer to its words, or leave it out."
+                problems = [f'The cited passage does not support "{text}". {advice}' for text in rejected]
+                return {"accepted": result if result["statements"] else None, "problems": problems}
+        before = state.get("accepted")
+        return before if before and len(before["statements"]) > len(result["statements"]) else result
+
+    def keep_accepted(state: QaState) -> QaState:
+        return state["accepted"]
 
     def not_found(state: QaState) -> QaState:
         message = prompts.not_found(state["searched"], state["language"])
@@ -180,20 +206,29 @@ def build_graph(
             "intro": None,
             "not_covered": [],
             "separate": [],
+            "left_out": False,
             "message": message,
         }
 
     def after_generate(state: QaState) -> str:
         draft = state["draft"]
-        return "not_found" if draft is not None and not draft.answerable else "validate"
+        return declined(state) if draft is not None and not draft.answerable else "validate"
 
     def after_validate(state: QaState) -> str:
         if state["problems"] and state["attempts"] < MAX_ATTEMPTS:
             return "generate"
-        return "verify" if state["statements"] else "not_found"
+        return "verify" if state["statements"] else declined(state)
+
+    def after_verify(state: QaState) -> str:
+        if state["problems"] and state["attempts"] < MAX_ATTEMPTS:
+            return "generate"
+        return END if state["statements"] else "not_found"
+
+    def declined(state: QaState) -> str:
+        return "keep_accepted" if state.get("accepted") else "not_found"
 
     graph = StateGraph(QaState)
-    for node in (language, guard, refuse, retrieve, generate, validate, verify, not_found):
+    for node in (language, guard, refuse, retrieve, generate, validate, verify, keep_accepted, not_found):
         graph.add_node(node.__name__, timed(node))
     graph.add_edge(START, "language")
     graph.add_edge("language", "guard")
@@ -203,9 +238,10 @@ def build_graph(
     graph.add_conditional_edges(
         "retrieve", lambda s: "generate" if s["evidence"] else "not_found", ["generate", "not_found"]
     )
-    graph.add_conditional_edges("generate", after_generate, ["validate", "not_found"])
-    graph.add_conditional_edges("validate", after_validate, ["generate", "not_found", "verify"])
-    graph.add_conditional_edges("verify", lambda s: END if s["statements"] else "not_found", ["not_found", END])
+    graph.add_conditional_edges("generate", after_generate, ["validate", "keep_accepted", "not_found"])
+    graph.add_conditional_edges("validate", after_validate, ["generate", "keep_accepted", "not_found", "verify"])
+    graph.add_conditional_edges("verify", after_verify, ["generate", "not_found", END])
+    graph.add_edge("keep_accepted", END)
     graph.add_edge("refuse", END)
     graph.add_edge("not_found", END)
     return graph.compile()

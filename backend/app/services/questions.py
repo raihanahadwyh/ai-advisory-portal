@@ -2,7 +2,7 @@
 
 from sqlalchemy.orm import Session
 
-from app.ai.gemini import Embedder, Llm
+from app.ai.gemini import AiError, Embedder, Llm
 from app.ai.rag import prompts
 from app.ai.rag.graph import QaState, build_graph
 from app.ai.rag.retrieval import Evidence, Scope, drop_orders, search
@@ -12,6 +12,7 @@ from app.core.errors import AppError
 from app.core.privacy import mask_identifiers
 from app.database.models import Document, User
 from app.schemas.api import AnswerOut, CitationOut, DocumentRef, PassageOut, StatementOut
+from app.services import saved
 from app.services.documents import readable_documents
 from app.services.query_log import check_rate, logged_request
 
@@ -49,7 +50,18 @@ def ask(
         "prompt_version": prompts.VERSION, "embedding_model": embedder.name, "documents": [d.id for d in documents],
     }  # fmt: skip
     with logged_request(db, "question", user, question, llm.name, trace, versions) as entry:
-        answer = to_answer(run_workflow(db, llm, embedder, question, trace, documents), documents)
+        source = {}
+        try:
+            answer = to_answer(run_workflow(db, llm, embedder, question, trace, documents), documents)
+            entry.model = llm.name  # it may have been the backup
+            if answer.status == "answered":
+                source = {"reply": answer.model_dump(mode="json")}  # for app/services/saved.py
+        except AiError as exc:
+            if (answer := saved.answer(db, question, documents)) is None:
+                raise
+            trace.problems.append(f"An earlier answer was shown: {exc}")
+            entry.model, source = None, {"saved_from": answer.saved_at.isoformat()}
+        entry.details = source
         entry.status, entry.language = answer.status, answer.language
         lines = [answer.message or "", answer.intro or "", *(s.text for s in answer.statements)]
         lines += [f"[not found: {part}]" for part in answer.not_covered]
@@ -115,6 +127,7 @@ def to_answer(state: QaState, documents: list[Document]) -> AnswerOut:
         searched=[reference(d) for d in documents] if state["status"] != "refused" else [],
         separate=[reference(by_id[i]) for i in state.get("separate", []) if statements],
         verified=state.get("verified", False),
+        left_out=state.get("left_out", False),
     )
 
 

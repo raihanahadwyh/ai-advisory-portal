@@ -32,6 +32,7 @@ async def lifespan(app: FastAPI):
     stop = threading.Event()
     if every := get_settings().quarantine_retry_seconds:
         threading.Thread(target=retry_quarantined, args=(stop, every), daemon=True).start()
+    if get_settings().app_env != "test":
         threading.Thread(target=_delete_expired_daily, args=(stop,), daemon=True).start()
     logging.getLogger("app").info("started", extra={"environment": get_settings().app_env})
     yield

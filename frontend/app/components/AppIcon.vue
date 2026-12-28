@@ -2,9 +2,12 @@
 export type IconName =
   | 'home' | 'question' | 'solution' | 'documents' | 'log' | 'arrow' | 'send' | 'close' | 'menu' | 'sun' | 'moon' | 'stop' | 'upload' | 'external'
   | 'check' | 'cross' | 'unknown' | 'edit' | 'print'
+  | 'eye' | 'eye-off'
   | 'delivery' | 'reception' | 'kiosk' | 'security' | 'inspection' | 'cleaning' | 'software' | 'telepresence' | 'drone' | 'education'
 withDefaults(defineProps<{ name: IconName; size?: number }>(), { size: 20 })
 const paths: Record<IconName, string> = {
+  'eye': 'M2.5 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12zM12 9.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600',
+  'eye-off': 'M9.900 5.800A9 9 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-3 3.700M6.300 7.400A16 16 0 0 0 2.500 12S6 18.500 12 18.500a9 9 0 0 0 4.400-1.200M10 10.100a2.800 2.800 0 0 0 3.900 3.900M4 4l16 16',
   home: 'M4 11 12 4l8 7M6 9.5V20h12V9.5M10 20v-6h4v6',
   question: 'M4 5h16v11H11l-5 4v-4H4zM8.5 9h7M8.5 12h4.5',
   solution: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 20 20M8 10.5l2 2 3.5-4',

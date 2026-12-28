@@ -195,7 +195,8 @@ def evaluate_recommendations(pause: float, only: str | None, show: bool) -> int:
             if "first" in case:
                 checks["first product"] = ids[:1] == [case["first"]]
                 checks["best match"] = shown[0].match == MatchClass.BEST
-                checks["meets everything"] = (result.outcome == "matched") == case["meets_all"]
+                if "meets_all" in case:
+                    checks["meets everything"] = (result.outcome == "matched") == case["meets_all"]
                 checks["reasons passed checks"] = not trace.problems
             if case["includes"]:
                 checks["also includes"] = set(case["includes"]) <= set(ids)

@@ -1,5 +1,6 @@
 """All settings come from environment variables. Nothing else reads the environment."""
 
+import secrets
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -9,6 +10,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
 PLACEHOLDER = "change-me"
+# Published in .env.example, so that a reviewer can start at once. Production refuses them.
+SAMPLES = ("ata-local-database", "ata-admin-2026", "ata-public-2026")
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -23,7 +26,7 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
 
-    jwt_secret: SecretStr
+    jwt_secret: SecretStr = SecretStr("")
     session_minutes: int = 60
 
     admin_email: str
@@ -60,6 +63,9 @@ class Settings(BaseSettings):
     # Defaults are chosen to fit the free tier. Reported limits, December 2026: Flash-Lite 500 requests
     # a day (Flash only 20), and embeddings 1,000 texts a day, where every passage and question counts.
     llm_model: str = "gemini-3.5-flash-lite"
+    # Used when the main model is overloaded or at its limit. Each model has its own free quota. Empty: no backup.
+    llm_backup_model: str = "gemini-3.1-flash-lite"
+    ai_total_seconds: int = 45  # for all model calls of one request. The page gives up after 60
     embedding_model: str = "gemini-embedding-2"
     embedding_dimensions: int = 768  # fixed by the database column
     embedding_batch_size: int = 20
@@ -85,9 +91,16 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def reject_weak_secrets(self) -> "Settings":
+        production = self.app_env == "production"
+        if not production and self.jwt_secret.get_secret_value() in ("", PLACEHOLDER):
+            # A new one at each start. Everybody has to log in again after a restart, but nothing can be forged.
+            self.jwt_secret = SecretStr(secrets.token_hex(32))
         for name in ("postgres_password", "jwt_secret", "admin_password", "public_password"):
-            if getattr(self, name).get_secret_value() in ("", PLACEHOLDER):
+            value = getattr(self, name).get_secret_value()
+            if value in ("", PLACEHOLDER):
                 raise ValueError(f"Set {name.upper()} in .env (it is empty or still '{PLACEHOLDER}')")
+            if production and value in SAMPLES:
+                raise ValueError(f"{name.upper()} is still the sample from .env.example")
         if len(self.jwt_secret.get_secret_value()) < 32:
             raise ValueError("JWT_SECRET must have at least 32 characters")
         for name in ("admin_password", "public_password"):

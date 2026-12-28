@@ -17,9 +17,8 @@ const languages = [{ code: 'ms', short: 'BM', name: 'Bahasa Melayu' }, { code: '
 
 <style scoped>
 .preferences { display: flex; align-items: center; gap: var(--s2); }
-.languages { display: flex; border: 1px solid var(--line-control); border-radius: var(--radius-control); overflow: hidden; }
+.languages { display: flex; border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; }
 .languages button { min-width: 42px; min-height: 38px; padding: 0 10px; font-size: .88rem; border: 0; border-radius: 0; }
-.languages button + button { border-left: 1px solid var(--line-control); }
 .languages [aria-pressed='true'] { color: var(--on-accent); background: var(--accent); }
 .languages [aria-pressed='true']:hover { color: var(--on-accent); background: var(--accent-strong); }
 .languages button:focus-visible { outline-offset: -4px; }

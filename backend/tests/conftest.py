@@ -28,6 +28,7 @@ from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from app.ai import gemini  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.security import failed_logins  # noqa: E402
 from app.database.session import get_engine, new_session  # noqa: E402
@@ -52,6 +53,7 @@ def clean():
     for path in get_settings().storage_dir.glob("*"):
         path.unlink()
     failed_logins._events.clear()
+    gemini._resting.clear()
     for limiter in ("ai_requests", "recalculations"):
         getattr(query_log, limiter)._events.clear()
 
@@ -76,13 +78,15 @@ def client():
         yield test_client
 
 
-def sign_in(client, role):
+def sign_in(client, role, consent=True):
     client.cookies.clear()
     response = client.post(
         "/api/auth/login",
         json={"email": os.environ[f"{role}_EMAIL"], "password": os.environ[f"{role}_PASSWORD"]},
     )
     assert response.status_code == 200
+    if consent and (notice := response.json()["notice"]):
+        assert client.post("/api/auth/consent", json={"version": notice}).status_code == 200
     return client
 
 

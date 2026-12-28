@@ -23,7 +23,7 @@ flowchart TD
 - **retrieve:** searches only documents that the reader may see. Six passages in the user's language, four in the other, and the best of up to three documents not yet included. Passages that give orders to an AI are held back unless a person approved the document.
 - **generate:** passages are marked as untrusted reference material. Each statement comes with an exact quote. The reply also names parts without evidence and other documents with their own answer.
 - **validate:** each quote must really be in its passage, its figures must appear in the cited passages, and the language must be right. Statements that still fail after one retry are removed. Each keeps at most three citations unless more are needed to cover its figures.
-- **verify:** a second model call compares each statement with its passages and removes unsupported ones. If it cannot run, the page says so.
+- **verify:** a second model call compares each statement with its passages and removes unsupported ones. If it removes any, the answer is written once more and checked again, and the version with more accepted statements is shown. The page says so if a part was left out, or if the check could not run.
 
 ## Recommendations (`backend/app/ai/recommender/graph.py`)
 

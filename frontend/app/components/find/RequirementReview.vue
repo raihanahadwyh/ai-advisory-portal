@@ -49,7 +49,7 @@ const answerLift = (needed: boolean) => emit('change', { ...props.reply.needs!, 
 section { display: grid; gap: var(--s2); }
 h2 { font-size: 1rem; }
 ul { display: flex; flex-wrap: wrap; gap: var(--s2); padding: 0; list-style: none; }
-li { display: inline-flex; align-items: center; min-height: 36px; padding-left: 12px; font-size: .95rem; font-weight: 600; background: var(--sunken); border: 1px solid var(--line-control); border-radius: var(--radius-control); }
+li { display: inline-flex; align-items: center; min-height: 36px; padding-left: 12px; font-size: .95rem; font-weight: 600; background: var(--sunken); border-radius: var(--radius-control); }
 li > span { padding: 5px 12px 5px 0; }
-li button { width: 34px; min-height: 34px; padding: 0; background: none; border: 0; border-left: 1px solid var(--line-control); border-radius: 0; }
+li button { width: 34px; min-height: 34px; padding: 0; background: none; border: 0; border-radius: 0 var(--radius-control) var(--radius-control) 0; }
 </style>

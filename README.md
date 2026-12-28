@@ -27,17 +27,20 @@ The browser only talks to the Nuxt server. FastAPI checks permissions on every r
 
 You need Docker with Compose, about 6 GB of memory for Docker (the malware scanner uses most of it), and a free Gemini API key from https://aistudio.google.com/apikey.
 
-1. Copy `.env.example` to `.env` and replace every `change-me`. `JWT_SECRET` needs at least 32 characters, and the two account passwords at least 10. Set `GEMINI_API_KEY`.
+1. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`. Nothing else has to change on your own computer.
 2. Run `docker compose up --build`.
-3. Open http://localhost:3000 (or the `PORTAL_PORT` you set) . Choose **Log masuk** (Log in) and use an account from `.env`. The BM | EN switch is at the top.
+3. Open http://localhost:3000 (or the `PORTAL_PORT` you set) . Choose **Log masuk** (Log in) and use an account below. The notice appears once for each account. The BM | EN switch is at the top.
 
 ### Accounts
 
-| Account | Can do |
-|---|---|
-| Nobody logged in | Find a solution |
-| Public (`PUBLIC_EMAIL`) | Ask questions of the documents, and get recommendations |
-| Admin (`ADMIN_EMAIL`) | The same, plus upload, review, supersede and delete documents, and read the query log |
+Both are created on the first start, from the values in `.env`. These are the samples in `.env.example`:
+
+| Account | Email | Password | Can do |
+|---|---|---|---|
+| Admin | `admin@ata.example` | `ata-admin-2026` | Ask questions, get recommendations, manage documents, read the query log |
+| Public | `user@ata.example` | `ata-public-2026` | Ask questions and get recommendations |
+
+They are public samples for a local demo. With `APP_ENV=production` the backend refuses to start with them. There is no public sign-up.
 
 ### Malware scanner
 
@@ -126,7 +129,7 @@ npm run typecheck
 docker compose exec backend python -m app.cli eval
 ```
 
-This asks 33 questions in both languages, including some that should be declined, and reports correct outcomes, languages and pages. `eval-recommend` does the same with 33 needs. Add `--show` to print every answer. Both use your Gemini quota.
+This asks 33 questions in both languages, including some that should be declined, and reports correct outcomes, languages and pages. `eval-recommend` does the same with 38 needs. Add `--show` to print every answer. Both use your Gemini quota.
 
 ## Tools
 
@@ -137,14 +140,14 @@ This asks 33 questions in both languages, including some that should be declined
 | Database | PostgreSQL 16, pgvector |
 | PDF text and OCR | pypdfium2, Tesseract |
 | Document inspection | ClamAV, pikepdf |
-| Language model and embeddings | Gemini (`gemini-3.5-flash-lite`, `gemini-embedding-2`) |
+| Language model and embeddings | Gemini (`gemini-3.5-flash-lite`, with `gemini-3.1-flash-lite` as the backup, and `gemini-embedding-2`) |
 | AI workflows | LangGraph |
 
 Built with help from an AI coding assistant, as the brief allows.
 
 ## Privacy
 
-Questions and document passages are sent to Google Gemini. Google says it uses free-tier content to improve its products, so use only public documents with a free key. IC numbers, phone numbers and email addresses are masked before sending and logging. Names and addresses are not. Log entries are deleted after 90 days (`LOG_RETENTION_DAYS`, a proposed value). The portal shows all this on its privacy page.
+Questions and document passages are sent to Google Gemini. Google says it uses free-tier content to improve its products, so use only public documents with a free key. IC numbers, phone numbers and email addresses are masked before sending and logging. Names and addresses are not. Each user accepts a short notice after the first login, and the AI features stay closed until then. Log entries are deleted after 90 days (`LOG_RETENTION_DAYS`, a proposed value). The portal shows all this on its privacy page.
 
 ## Assumptions
 
@@ -160,6 +163,9 @@ Questions and document passages are sent to Google Gemini. Google says it uses f
 - The inspection reduces risk; it does not prove that a file is safe. The check for hidden instructions looks for known wording and can miss new attacks.
 - Recommendations use catalogue data only. They are not a site, safety or procurement assessment.
 - Automatic checks cannot prove that every sentence is a faithful paraphrase. Check the cited page.
+- **When Gemini is busy,** the backup model takes over, and one request waits at most about 45 seconds. If both fail and the same question was answered before from the same documents, that answer is shown with its date. Otherwise the user can try again. Searching the documents needs the embedding model, which has no backup.
+- There is no public sign-up and no password reset by email. The two accounts come from `.env`.
+- With the sample `JWT_SECRET`, everybody logs in again after the backend restarts.
 - Text order can be wrong on pages with diagrams or several columns.
 - Background jobs run in the API process, so run one backend process only. Interrupted jobs are marked failed and can be run again.
 - More in [technical debt](docs/architecture/technical_debt.md) and [deferred features](docs/architecture/deferred_features.md).

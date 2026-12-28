@@ -2,7 +2,7 @@
 
 from app.ai.refusals import CANNOT_HELP, NO_PERSONAL_DATA
 
-VERSION = "2026-12-28.1"
+VERSION = "2026-12-28.2"
 
 GUARD = """You screen questions for a Malaysian government portal. The portal answers only from official
 documents about AI guidelines, AI ethics and governance, and Malaysia's digital economy.

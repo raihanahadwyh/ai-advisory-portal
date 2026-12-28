@@ -5,6 +5,7 @@ import type { Needs, Recommendation } from '~/types/api'
 const props = defineProps<{ reply: Recommendation; busy: boolean }>()
 const emit = defineEmits<{ change: [needs: Needs]; print: [] }>()
 const { t } = useLanguage()
+const { moment } = useDates()
 const words = useCatalogueText()
 const details = useTemplateRef('details')
 const labels = computed(() => props.reply.products[0]?.criteria.map((c) => c.label) ?? [])
@@ -20,6 +21,7 @@ async function compare() {
 
 <template>
   <div class="result">
+    <p v-if="reply.saved_at" class="notice warn">{{ t('saved.need', { date: moment(reply.saved_at) }) }}</p>
     <p v-if="reply.lead">{{ reply.lead }} {{ t('find.three') }}</p>
     <FindRequirementReview ref="review" :reply="reply" :busy="busy" @change="emit('change', $event)" />
     <!-- Shown only when something is not met. The reasons come from the checks that ran. -->
@@ -80,12 +82,13 @@ async function compare() {
 
 <style scoped>
 .result, .top { display: grid; gap: var(--s5); }
+.result { animation: arrive var(--calm); }
 .top { gap: var(--s3); }
 h2 { font-size: 1.2rem; }
 .notice ul { padding-left: 1.2rem; }
 ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); padding: 0; list-style: none; }
 ol > li { display: grid; align-content: start; gap: var(--s4) var(--s5); }
-.best { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) minmax(12rem, auto); border: 2px solid var(--accent); }
+.best { grid-column: 1 / -1; grid-template-columns: auto minmax(0, 1fr) minmax(12rem, auto); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .other { grid-template-rows: 1fr; }
 .summary { display: grid; align-content: start; gap: var(--s2); }
 h3 { font-size: 1.2rem; }

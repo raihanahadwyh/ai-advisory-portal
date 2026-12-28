@@ -130,9 +130,9 @@ def test_sms_alerts_are_found_in_the_description():
         ("P03", ["food trays", "dulang makanan"]),
         ("P04", ["wayfinding"]),
         ("P05", ["self-service", "layan diri"]),
-        ("P06", ["animated avatar", "avatar beranimasi", "call centre overflow"]),
+        ("P06", ["animated avatar", "avatar beranimasi", "call centre overflow", "take overflow calls"]),
         ("P07", ["thermal camera", "kamera terma"]),
-        ("P08", ["night patrol", "rondaan malam", "anomaly alerts", "amaran keganjilan"]),
+        ("P08", ["night patrol", "rondaan malam", "night operation", "anomaly alerts", "amaran keganjilan"]),
         ("P09", ["gauge reading", "bacaan tolok"]),
         ("P10", ["floor scrubbing"]),
         ("P11", ["vacuuming"]),
@@ -492,6 +492,19 @@ def test_question_in_the_wrong_language_is_replaced(public):
     assert reply.json()["message"].startswith("Apakah tugas")
 
 
+@pytest.mark.parametrize(
+    "need, first",
+    [
+        ("We need a robot to transport heavy medical supplies between hospital floors. Budget RM100,000.", "P02"),
+        ("Kami perlukan robot untuk membawa bekalan perubatan yang berat. Bajet RM100,000.", "P02"),
+        ("We need one robot for heavy linen and for medicine. Budget RM100,000.", "P01"),
+    ],
+)
+def test_heavy_medical_supplies_are_not_read_as_medicine(public, need, first):
+    llm = FakeLlm(reading(tags=["heavy_transport", "medicine_delivery"], max_budget_rm=100000), reasons())
+    assert send(public, llm, need).json()["products"][0]["id"] == first
+
+
 def test_another_users_request_cannot_be_continued(client, public):
     first = send(public, FakeLlm(reading()), "We need a robot").json()
     admin = sign_in(client, "ADMIN")
@@ -515,12 +528,14 @@ def test_uncovered_purpose_and_refusals(public, db):
     path = f"{URL}/{cooks['reference']}/requirements"
     cheaper = public.post(path, json={"needs": {**cooks["needs"], "max_budget_rm": 60000, "purpose": "known"}}).json()
     assert cheaper["outcome"] == "not_covered" and {p["match"] for p in cheaper["products"]} == {"related"}
+    nearest = reading(not_covered=True, nearest=["food_delivery"])
+    assert send(public, FakeLlm(nearest, reasons()), "A machine that cooks").json()["products"][0]["id"] == "P03"
     nothing_near = send(public, FakeLlm(reading(not_covered=True), reasons()), "A machine that cooks").json()
     assert len(nothing_near["products"]) == 3
     for decision in ("off_topic", "unsafe", "personal_data"):
         body = send(public, FakeLlm(reading(decision=decision, tags=["aerial_survey"]))).json()
         assert (body["status"], body["outcome"]) == ("refused", decision) and body["products"] == []
-    assert len(db.scalars(select(QueryLog)).all()) == 6
+    assert len(db.scalars(select(QueryLog)).all()) == 7
 
 
 def test_outage_is_controlled_and_logged(public, db):

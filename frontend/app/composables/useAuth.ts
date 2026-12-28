@@ -3,6 +3,9 @@ import type { User } from '~/types/api'
 /** Kept while moving between pages, and forgotten on sign-in and sign-out. */
 const CONVERSATIONS = ['questions', 'solutions']
 
+/** Only a path inside this portal, never an address from outside. */
+export const nextPage = (next: unknown) => (/^\/[a-z]/.test(String(next ?? '')) ? String(next) : '/overview')
+
 export function useAuth() {
   // undefined: not checked yet. null: signed out.
   const user = useState<User | null | undefined>('user', () => undefined)
@@ -29,6 +32,10 @@ export function useAuth() {
     user.value = await $fetch<User>('/api/auth/login', { method: 'POST', body: { email, password } })
   }
 
+  async function agree() {
+    user.value = await $fetch<User>('/api/auth/consent', { method: 'POST', body: { version: user.value!.notice } })
+  }
+
   async function logout() {
     await $fetch('/api/auth/logout', { method: 'POST' })
     user.value = null
@@ -36,5 +43,5 @@ export function useAuth() {
     await navigateTo('/')
   }
 
-  return { user, check, login, logout }
+  return { user, check, login, agree, logout }
 }

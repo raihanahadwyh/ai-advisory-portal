@@ -18,9 +18,7 @@ async function submit() {
   failure.value = undefined
   try {
     await login(email.value, password.value)
-    // Only a path inside this portal, never an address from outside.
-    const next = String(route.query.next ?? '')
-    await navigateTo(/^\/[a-z]/.test(next) ? next : '/overview')
+    await navigateTo(nextPage(route.query.next))
   } catch (e) {
     failure.value = failureOf(e)
   } finally {
@@ -37,7 +35,8 @@ async function submit() {
       <label for="password">{{ t('login.password') }}</label>
       <div class="secret">
         <input id="password" v-model="password" :type="visible ? 'text' : 'password'" autocomplete="current-password" required :aria-invalid="!!failure" :aria-describedby="failure ? 'login-error' : undefined">
-        <button type="button" class="compact" :aria-pressed="visible" @click="visible = !visible">{{ t(visible ? 'login.hide' : 'login.show') }}</button>
+        <!-- type="button", or it would send the form -->
+        <button type="button" :aria-label="t(visible ? 'login.hide' : 'login.show')" @click="visible = !visible"><AppIcon :name="visible ? 'eye-off' : 'eye'" /></button>
       </div>
     </div>
     <p v-if="failure" id="login-error" class="notice bad" role="alert">{{ failureText(failure) }}</p>
@@ -52,9 +51,10 @@ async function submit() {
 <style scoped>
 form { display: grid; gap: var(--s5); max-width: 30rem; margin: var(--s5) auto 0; padding: var(--s6); }
 form > div:first-child { display: grid; gap: var(--s2); }
-.secret { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s2); margin-top: 6px; }
-.secret input { margin: 0; }
-.secret button { min-height: 46px; }
+.secret { position: relative; margin-top: 6px; }
+.secret input { margin: 0; padding-right: 52px; }
+.secret button { position: absolute; top: 50%; right: 2px; width: 44px; min-height: 44px; padding: 0; color: var(--ink-2); background: none; border: 0; box-shadow: none; transform: translateY(-50%); }
+.secret button:hover { color: var(--ink); background: none; }
 .primary { min-height: 50px; }
 summary { width: fit-content; min-height: 28px; font-weight: 650; color: var(--accent); cursor: pointer; }
 details p { margin-top: var(--s2); color: var(--ink-2); }

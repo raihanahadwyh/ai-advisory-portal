@@ -6,6 +6,7 @@ from sqlalchemy import text
 
 from app.core.config import Settings, get_settings
 from app.core.security import SESSION_COOKIE
+from app.services.consent import current_version
 
 LOGIN = "/api/auth/login"
 VALID = {"email": "admin@test.example", "password": "admin-test-password"}
@@ -15,7 +16,7 @@ def test_both_roles_can_sign_in(client):
     for role in ("admin", "public"):
         email = "admin@test.example" if role == "admin" else "user@test.example"
         response = client.post(LOGIN, json={"email": email.upper(), "password": f"{role}-test-password"})
-        assert response.json() == {"email": email, "role": role}
+        assert response.json() == {"email": email, "role": role, "notice": current_version()}
         assert client.get("/api/auth/me").json()["role"] == role
 
 
@@ -77,7 +78,7 @@ def test_validation_errors_do_not_repeat_the_password(client):
 @pytest.mark.parametrize(
     "change",
     [
-        {"jwt_secret": "change-me"},
+        {"jwt_secret": "change-me", "app_env": "production"},
         {"jwt_secret": "short"},
         {"admin_password": "change-me"},
         {"public_password": "short"},

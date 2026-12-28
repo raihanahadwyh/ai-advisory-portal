@@ -119,7 +119,7 @@ onBeforeUnmount(() => {
             </div></td>
             <td :data-label="t('docs.pages')" class="number">
               {{ d.page_count || '–' }}
-              <span v-if="d.pages_by_method.ocr" class="hint">{{ t('docs.scanned', { n: d.pages_by_method.ocr }) }}</span>
+              <span v-if="d.pages_by_method.ocr" class="hint">{{ d.pages_by_method.ocr === 1 ? t('docs.scanned.one') : t('docs.scanned', { n: d.pages_by_method.ocr }) }}</span>
               <span class="hint">{{ megabytes(d.size_bytes) }}</span>
             </td>
             <td :data-label="t('docs.status')" class="status">
@@ -133,9 +133,9 @@ onBeforeUnmount(() => {
               <span v-if="reason(d)">{{ reason(d) }}</span>
               <span v-if="d.error" class="hint" lang="en">{{ d.error }}</span>
               <div v-if="d.unread_pages.length && !working(d) && d.status !== 'rejected'" class="unread">
-                <StatusBadge tone="warn">{{ d.unread_pages.length === 1 ? t('docs.unread.one') : t('docs.unread', { n: d.unread_pages.length }) }}</StatusBadge>
-                <span>{{ t('docs.unread.pages', { list: ranges(d.unread_pages) }) }}</span>
-                <span class="actions"><button class="compact" :disabled="acting" @click="post(d, 'blank-pages', { pages: d.unread_pages })">{{ t('docs.unread.blank') }}</button><button class="compact" :disabled="acting" @click="post(d, 'process', { scope: 'unread' })">{{ t('docs.unread.retry') }}</button></span>
+                <StatusBadge :tone="d.unread_pages.length > d.page_count * 0.05 ? 'warn' : 'plain'">{{ d.unread_pages.length === 1 ? t('docs.unread.one') : t('docs.unread', { n: d.unread_pages.length }) }}</StatusBadge>
+                <span>{{ t(d.unread_pages.length === 1 ? 'docs.unread.pages.one' : 'docs.unread.pages', { list: ranges(d.unread_pages) }) }}</span>
+                <span class="actions"><button class="compact" :disabled="acting" @click="post(d, 'blank-pages', { pages: d.unread_pages })">{{ t(d.unread_pages.length === 1 ? 'docs.unread.blank.one' : 'docs.unread.blank') }}</button><button class="compact" :disabled="acting" @click="post(d, 'process', { scope: 'unread' })">{{ t(d.unread_pages.length === 1 ? 'docs.unread.retry.one' : 'docs.unread.retry') }}</button></span>
               </div>
               <span v-if="d.excluded_pages.length">{{ t('docs.excluded', { list: ranges(d.excluded_pages) }) }}</span>
             </td>

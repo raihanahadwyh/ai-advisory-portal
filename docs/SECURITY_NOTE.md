@@ -20,7 +20,7 @@
 - **Gap:** anyone controlling the database can alter the records. Send them to the ministry's monitoring system in append-only form.
 
 ## 4. Personal data
-- **Now:** pattern masking before the AI and the log, a privacy notice, and deletion after 90 days. Masking misses names and addresses.
+- **Now:** a notice that each user accepts before the AI features open, pattern masking before the AI and the log, and deletion after 90 days. Masking misses names and addresses.
 - The ministry must approve the retention period, and offer a way to correct or remove entries. Complete a privacy impact assessment and an incident plan.
 - **Law:** the PDPA 2010 (section 3) does not apply to the Federal and State Governments, so "PDPA compliant" is not enough. Check the Data Sharing Act 2025, the Cyber Security Act 2024 and government circulars with the legal adviser.
 

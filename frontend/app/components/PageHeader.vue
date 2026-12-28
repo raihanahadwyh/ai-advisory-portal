@@ -1,11 +1,11 @@
 <script setup lang="ts">
-defineProps<{ title: string; description?: string }>()
+defineProps<{ title: string; accent?: string; description?: string }>()
 </script>
 
 <template>
   <header class="page-header">
     <div>
-      <h1>{{ title }}</h1>
+      <h1>{{ title }}<template v-if="accent">{{ ' ' }}<em class="serif">{{ accent }}</em></template></h1>
       <p v-if="description" class="muted">{{ description }}</p>
     </div>
     <slot />

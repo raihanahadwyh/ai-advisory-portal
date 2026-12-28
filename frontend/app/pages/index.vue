@@ -47,13 +47,13 @@ const promises = ['home.about1', 'home.about2', 'home.about3', 'home.about4'] as
 </template>
 
 <style scoped>
-.home { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s8); padding-bottom: var(--s8); }
-section:not(.hero) { width: calc(100% - 2 * var(--s5)); max-width: var(--width); margin-inline: auto; display: grid; gap: var(--s5); justify-items: start; padding-top: var(--s7); border-top: 1px solid var(--line); }
+.home { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-section); padding-bottom: var(--space-section); }
+section:not(.hero) { width: calc(100% - 2 * var(--s5)); max-width: var(--width); margin-inline: auto; display: grid; gap: var(--s5); justify-items: start; }
 h2 { font-size: clamp(1.5rem, 2.6vw, 1.95rem); letter-spacing: -.02em; }
 .lead { max-width: 44rem; font-size: 1.08rem; color: var(--ink-2); }
 ol { counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--s5) var(--s6); width: 100%; padding: 0; list-style: none; }
 li { counter-increment: step; display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); align-content: start; gap: var(--s1) var(--s3); }
-li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; font-weight: 750; color: var(--on-accent); background: var(--accent); border-radius: 50%; }
+li::before { content: counter(step); grid-row: span 2; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 50%; }
 li h3 { align-self: center; }
 li p, dd { color: var(--ink-2); }
 .answers { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: var(--s5) var(--s7); }
@@ -63,5 +63,5 @@ li p, dd { color: var(--ink-2); }
 .source svg { flex: none; margin-top: 3px; color: var(--accent); }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: var(--s5) var(--s7); }
 dt { margin-bottom: var(--s1); font-weight: 700; }
-@media (max-width: 56rem) { .home { gap: var(--s7); } .answers { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 56rem) { .answers { grid-template-columns: minmax(0, 1fr); } }
 </style>

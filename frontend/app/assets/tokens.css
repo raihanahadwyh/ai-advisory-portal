@@ -12,12 +12,13 @@
   --text-label: .875rem;
 
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px; --s9: 96px;
-  --radius-panel: 8px;
-  --radius-control: 6px;
+  --radius-panel: 20px;
+  --radius-control: 12px;
   --radius-pill: 999px;
   --control-height: 44px;
   --sidebar: 252px;
   --topbar: 64px;
+  --space-section: clamp(64px, 9vw, 128px); /* between the parts of the home page */
   --site-header: 77px; /* the height of the public header */
   --width: 74rem;
   --quick: 160ms ease-out;
@@ -45,7 +46,7 @@
   --warn-soft: #fdf3dc;
   --bad: #a22a31;
   --bad-soft: #fcebec;
-  --shadow: 0 1px 2px rgb(28 26 39 / .06);
+  --shadow: 0 1px 2px rgb(20 16 40 / .04), 0 12px 32px rgb(20 16 40 / .06);
   --shadow-raised: 0 18px 48px rgb(28 26 39 / .2);
   --veil: rgb(28 26 39 / .5);
   /* The particle animation */

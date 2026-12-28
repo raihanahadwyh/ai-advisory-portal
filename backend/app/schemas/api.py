@@ -16,6 +16,11 @@ class LoginRequest(BaseModel):
 class UserOut(BaseModel):
     email: str
     role: Role
+    notice: str | None  # the version of the notice that still has to be accepted
+
+
+class ConsentIn(BaseModel):
+    version: str = Field(max_length=40)
 
 
 class DocumentOut(BaseModel):
@@ -130,6 +135,7 @@ class StatementOut(BaseModel):
 
 
 class AnswerOut(BaseModel):
+    saved_at: datetime | None = None  # set when the AI service failed and an earlier result is used
     reference: str = ""
     status: Literal["answered", "not_found", "refused"]
     language: Literal["ms", "en"]
@@ -141,6 +147,7 @@ class AnswerOut(BaseModel):
     searched: list[DocumentRef]
     separate: list[DocumentRef]  # other documents with their own, different answer
     verified: bool  # a second check compared every statement with its passages
+    left_out: bool = False  # a statement was removed, because that check did not accept it
 
 
 class FeedbackIn(BaseModel):
@@ -231,6 +238,7 @@ class QuickReplyOut(BaseModel):
 
 
 class RecommendationOut(BaseModel):
+    saved_at: datetime | None = None  # set when the AI service failed and an earlier result is used
     reference: str = ""
     status: Literal["recommended", "clarifying", "no_match", "refused"]
     outcome: str

@@ -55,9 +55,10 @@ _PHRASES = {
 _FILLER = set(
     "a an and any are as at be by can could for from function feature has have having include includes including in is "
     "it its must need needs of on or our provide provides send sending sends should support supports system that the "
-    "their to use uses using via we when which will with citizen customer people public staff user visitor "
-    "ada atau awam boleh ciri dan dengan di fungsi hantar kami kepada melalui mempunyai menghantar mesti orang "
-    "pelanggan pelawat penduduk pengguna perlu ramai sistem untuk yang".split()
+    "their to answer do handle operate operating operation receive run take work working "
+    "use uses using via we when which will with citizen customer people public staff user visitor "
+    "ada atau awam beroperasi boleh ciri dan dengan di fungsi hantar kami kepada melalui mempunyai menerima "
+    "mengendalikan menghantar mesti orang pelanggan pelawat penduduk pengguna perlu ramai sistem untuk yang".split()
 )
 
 

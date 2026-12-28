@@ -7,6 +7,7 @@ from app.core.errors import AppError
 from app.core.security import SESSION_COOKIE, read_session_token
 from app.database.models import Role, User
 from app.database.session import get_db
+from app.services import consent
 
 Db = Annotated[Session, Depends(get_db)]
 
@@ -29,4 +30,12 @@ def require_admin(user: CurrentUser) -> User:
     return user
 
 
+def require_consent(user: CurrentUser) -> User:
+    """For everything that sends the user's words to the AI provider or records them."""
+    if consent.is_needed(user):
+        raise AppError(403, "consent_needed", "Read and accept the notice first.")
+    return user
+
+
+ConsentedUser = Annotated[User, Depends(require_consent)]
 AdminUser = Annotated[User, Depends(require_admin)]

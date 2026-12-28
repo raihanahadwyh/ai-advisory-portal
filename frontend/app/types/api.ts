@@ -1,6 +1,7 @@
 // Written by hand to match backend/app/schemas/api.py. Change both together.
 export type Role = 'admin' | 'public'
-export interface User { email: string; role: Role }
+/** notice: the version of the notice that still has to be accepted, or null. */
+export interface User { email: string; role: Role; notice: string | null }
 
 export interface ServiceInfo {
   contact_email: string | null
@@ -55,6 +56,7 @@ export interface Citation {
   passages: { text: string; highlights: [number, number][] }[]
 }
 export interface Answer {
+  saved_at: string | null // the AI service was busy, and this is an earlier answer
   reference: string
   status: 'answered' | 'not_found' | 'refused'
   language: 'ms' | 'en'
@@ -66,6 +68,7 @@ export interface Answer {
   searched: DocumentRef[]
   separate: DocumentRef[]
   verified: boolean
+  left_out: boolean
 }
 
 export type MatchClass = 'best' | 'alternative' | 'related'
@@ -111,6 +114,7 @@ export interface Recommendation {
   language: 'ms' | 'en'
   message: string | null
   lead: string | null
+  saved_at: string | null
   request: string | null
   requirements: Requirement[]
   needs: Needs | null

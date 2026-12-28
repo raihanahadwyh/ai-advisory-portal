@@ -21,3 +21,5 @@
 | [0017](0017-open-documents-only.md) | Open documents only; size checked in the browser and the backend | Yes; replaces part of 0013 |
 | [0018](0018-chat-interface.md) | Chat interface for both AI features | Yes; replaces part of 0014 |
 | [0019](0019-centred-home-page.md) | Centred home page with full-screen particles | Yes; replaces part of 0014 |
+| [0020](0020-notice-before-use.md) | A notice before the first use | Yes |
+| [0021](0021-when-the-ai-service-is-busy.md) | Backup model, one time limit, earlier results | Yes |

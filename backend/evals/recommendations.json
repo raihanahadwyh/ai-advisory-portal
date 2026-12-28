@@ -1,5 +1,5 @@
 {
- "version": "2026-12-28.2",
+ "version": "2026-12-28.3",
  "note": "Drafted by the AI assistant from the catalogue. Needs human review.",
  "cases": [
   {
@@ -124,8 +124,7 @@
    "need": "We need to patrol the outdoor perimeter of our depot at night.",
    "status": "recommended",
    "first": "P07",
-   "includes": [],
-   "meets_all": true
+   "includes": []
   },
   {
    "id": "night-indoor-ms",

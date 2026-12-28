@@ -355,15 +355,44 @@ def test_quotes_are_found_despite_broken_lines_but_not_invented(quote, found):
 # Several documents, several parts
 
 
+TARGET, SECRET = ("The target is 80% cloud usage.", [(1, QUOTE)]), ("Reports are secret.", [(1, QUOTE)])
+
+
 def test_statement_that_the_second_check_rejects_is_removed(indexed, db):
-    llm = FakeLlm(draft(("The target is 80% cloud usage.", [(1, QUOTE)]), ("Reports are secret.", [(1, QUOTE)])))
-    llm.unsupported = [2]
-    body = ask(indexed, llm).json()
-    assert [s["text"] for s in body["statements"]] == ["The target is 80% cloud usage."] and body["verified"]
-    llm = FakeLlm(draft(("Reports are secret.", [(1, QUOTE)])))
-    llm.unsupported = [1]
-    assert ask(indexed, llm).json()["status"] == "not_found"
+    body = ask(indexed, FakeLlm(draft(TARGET, SECRET), draft(TARGET, SECRET), verdicts=[[2], [2]])).json()
+    assert [s["text"] for s in body["statements"]] == [TARGET[0]] and body["verified"] and body["left_out"]
+    body = ask(indexed, FakeLlm(draft(SECRET), draft(SECRET), verdicts=[[1], [1]])).json()
+    assert body["status"] == "not_found" and not body["left_out"]
     assert "do not support" in str(db.scalars(select(QueryLog.details)).all())
+
+
+def test_rejected_answer_is_written_once_more_and_checked_again(indexed):
+    llm = FakeLlm(draft(SECRET), draft(TARGET), verdicts=[[1], []])
+    body = ask(indexed, llm).json()
+    assert body["status"] == "answered" and [s["text"] for s in body["statements"]] == [TARGET[0]]
+    assert body["verified"] and not body["left_out"]
+    assert "Reports are secret." in llm.prompts[3][0]  # the second attempt is told what was wrong
+
+
+@pytest.mark.parametrize(
+    "second, verdict",
+    [
+        (AiError("down"), []),  # busy
+        (draft(answerable=False), []),  # gave up
+        (draft(SECRET), [1]),  # worse
+        (draft(SECRET), AiError("down")),  # could not be checked
+        (draft(("The target is 95%.", [(1, QUOTE)])), []),  # an invented figure
+    ],
+)
+def test_accepted_statements_survive_a_failed_second_attempt(indexed, second, verdict):
+    body = ask(indexed, FakeLlm(draft(TARGET, SECRET), second, verdicts=[[2], verdict])).json()
+    assert body["status"] == "answered" and [s["text"] for s in body["statements"]] == [TARGET[0]]
+    assert body["verified"] and body["left_out"]
+
+
+def test_unchecked_second_attempt_is_not_shown_after_a_rejection(indexed):
+    llm = FakeLlm(draft(SECRET), draft(SECRET), verdicts=[[1], AiError("down")])
+    assert ask(indexed, llm).json()["status"] == "not_found"
 
 
 def test_failed_second_check_is_admitted(indexed):

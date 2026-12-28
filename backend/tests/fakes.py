@@ -39,7 +39,8 @@ class FakeLlm:
 
     name = "fake-llm"
 
-    def __init__(self, *drafts, decision="allowed", language="en"):
+    def __init__(self, *drafts, decision="allowed", language="en", verdicts=()):
+        self.verdicts = list(verdicts)  # one for each check, in turn; afterwards "unsupported" applies
         self.drafts, self.guard, self.prompts = list(drafts), GuardDecision(decision=decision, language=language), []
 
     def generate(self, instructions, content, schema):
@@ -47,9 +48,9 @@ class FakeLlm:
         if schema is GuardDecision:
             reply = self.guard
         elif schema is Verdict:
-            reply = (
-                self.unsupported if isinstance(self.unsupported, Exception) else Verdict(unsupported=self.unsupported)
-            )
+            reply = self.verdicts.pop(0) if self.verdicts else self.unsupported
+            if not isinstance(reply, Exception):
+                reply = Verdict(unsupported=reply)
         else:
             reply = self.drafts.pop(0)
         if isinstance(reply, Exception):

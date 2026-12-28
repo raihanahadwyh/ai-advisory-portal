@@ -3,7 +3,7 @@
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.ai.gemini import Llm
+from app.ai.gemini import AiError, Llm
 from app.ai.recommender import texts
 from app.ai.recommender.catalogue import Product, load_catalogue
 from app.ai.recommender.graph import RecommendState, build_graph, drop_lift_question
@@ -21,6 +21,7 @@ from app.schemas.api import (
     RecommendationOut,
     RequirementOut,
 )
+from app.services import saved
 from app.services.query_log import check_rate, check_recalculation_rate, logged_request, own_entry
 
 
@@ -96,12 +97,27 @@ def _answer(
     version = {"prompt_version": f"recommend-{texts.VERSION}"}
     with logged_request(db, "recommendation", user, need, llm.name if llm else None, trace, version) as entry:
         entry.parent_id = parent_id
+        saved_at = None
         if preset is None:
-            state = run_workflow(db, llm, request, parent is not None, trace)
+            try:
+                state = run_workflow(db, llm, request, parent is not None, trace)
+            except AiError as exc:
+                earlier = saved.understanding(db, need) if parent is None else None
+                if earlier is None:
+                    raise
+                trace.problems.append(f"The request was read as before: {exc}")
+                needs, basis, language, saved_at = earlier
+                state = build_graph(None, all_products(db)).invoke(
+                    {"request": request, "already_asked": True, "trace": trace, "needs": needs, "basis": basis,
+                     "language": language, "use_model": False}
+                )  # fmt: skip
         else:
             graph = build_graph(llm, all_products(db))
             state = graph.invoke({"request": request, "already_asked": True, "trace": trace, **preset})
         result = to_result(state, request)
+        result.saved_at = saved_at
+        if llm is not None:
+            entry.model = None if saved_at else llm.name  # it may have been the backup
         entry.status, entry.language = result.status, result.language
         entry.answer = _summary(result)
         entry.sources = [{"product": p.id, "name": p.name, "match": p.match} for p in result.products]
@@ -111,6 +127,7 @@ def _answer(
             "needs": state["needs"].model_dump(mode="json"),
             "basis": {str(k): v for k, v in state.get("basis", {}).items()},
             "edited_by_user": preset is not None and llm is None,
+            **({"saved_from": saved_at.isoformat()} if saved_at else {}),
             # Every shown class can be traced to these results.
             "checks": {
                 m.product.id: {

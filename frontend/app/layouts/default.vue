@@ -71,7 +71,7 @@ nav { display: grid; gap: var(--s5); padding: var(--s2) var(--s3); }
 nav p { padding: 0 var(--s3) var(--s1); font-size: var(--text-label); font-weight: 650; color: var(--ink-3); }
 nav a { display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: 0 var(--s3); font-size: .97rem; font-weight: 550; color: var(--ink-2); text-decoration: none; border-radius: var(--radius-control); }
 nav a:hover { color: var(--ink); background: var(--hover); }
-nav a.router-link-active { font-weight: 700; color: var(--accent); background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+nav a.router-link-active { font-weight: 700; color: var(--accent); background: var(--accent-soft); }
 .account { display: grid; gap: var(--s3); justify-items: start; padding: var(--s4); font-size: var(--text-small); color: var(--ink-2); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .account strong { color: var(--ink); }
 .content { display: flex; flex-direction: column; min-width: 0; }

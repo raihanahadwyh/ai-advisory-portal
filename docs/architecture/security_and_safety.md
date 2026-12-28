@@ -17,6 +17,8 @@ For what a ministry would still need, see the [security note](../SECURITY_NOTE.m
 | One user using up the AI quota, or continuing another user's request | Login for both features and a limit for each account. A request continues only for the user who made it | Yes |
 | Invented facts | Each statement needs a quote that is really in the passage; figures must match; a second model call checks support | Yes. A model check can also be wrong |
 | Unsuitable product shown as suitable | Classes come from rules; unknown never counts as met; no padding to three | Yes, for every purpose in the catalogue |
+| Users not knowing what is recorded | A notice after the first login. The AI routes answer 403 until it is accepted | Yes, for both roles |
+| Sample passwords in a real system | Production refuses the values from `.env.example` | Yes |
 | Personal data in logs or sent to Gemini | IC, phone and email masking | Yes. AI requests, server logs and a database export were also searched by hand. Names and addresses are not masked |
 | Leaks through errors | Safe messages with a request ID; database values and error texts kept out of the server log | Yes |
 | Records kept too long | Deleted after 90 days, at start and daily | Yes |
