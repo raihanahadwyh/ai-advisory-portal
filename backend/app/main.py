@@ -6,7 +6,7 @@ from fastapi import FastAPI, Response
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from app.api import auth, documents, logs, questions, recommendations, service
+from app.api import auth, catalogue, documents, logs, questions, recommendations, service
 from app.api.deps import Db
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
@@ -15,7 +15,7 @@ from app.core.upload_limit import UploadLimitMiddleware
 from app.database.session import new_session
 from app.schemas.api import HealthOut
 from app.services.catalogue import load_at_start
-from app.services.documents import fail_interrupted, mark_outdated, retry_quarantined
+from app.services.documents import fail_interrupted, mark_outdated, name_known_copies, retry_quarantined
 from app.services.query_log import delete_expired
 from app.services.users import seed_accounts
 
@@ -28,6 +28,7 @@ async def lifespan(app: FastAPI):
         fail_interrupted(db)
         load_at_start(db)
         mark_outdated(db)
+        name_known_copies(db)
         delete_expired(db)
     stop = threading.Event()
     if every := get_settings().quarantine_retry_seconds:
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
     app.include_router(questions.router)
     app.include_router(recommendations.router)
     app.include_router(logs.router)
+    app.include_router(catalogue.router)
     app.include_router(service.router)
 
     @app.get("/api/health")

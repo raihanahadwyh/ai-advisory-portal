@@ -16,9 +16,9 @@ const changing = ref(false)
 const changeFailure = ref<{ id: number; failure: Failure }>()
 const printing = ref<number>() // only this result is printed
 
-const examples = computed(() => lang.value === 'ms'
-  ? ['Orang ramai beratur terlalu lama di kaunter kami. Kami mahu sistem giliran dengan makluman SMS.', 'Kami mahu mendigitalkan dan mencari rekod kerajaan yang lama.', 'Hospital kami memerlukan robot untuk menghantar ubat ke wad di tiga tingkat.']
-  : ['People queue too long at our counter. We want a queue system with SMS alerts.', 'We want to digitise and search old government records.', 'Our hospital needs a robot to deliver medicine across 3 floors.'])
+const service = useService()
+/** They come with the catalogue in use, so they always fit its products. */
+const examples = computed(() => service.value?.examples.map((e) => e[lang.value]) ?? [])
 const last = computed(() => turns.value.at(-1))
 /** The question that the next message answers, if there is one. */
 const question = computed(() => (last.value?.reply?.status === 'clarifying' ? last.value.reply : undefined))

@@ -12,13 +12,14 @@ import re
 from typing import Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, create_model
 
 from app.ai.gemini import AiError, Llm
 from app.ai.language import Language, detect_language
 from app.ai.recommender import texts
-from app.ai.recommender.catalogue import NeedTag, Product
-from app.ai.recommender.ranking import TOP, Conditions, Match, MatchClass, Needs, Requirement, Result, rank
+from app.ai.recommender.catalogue import Product
+from app.ai.recommender.purposes import current
+from app.ai.recommender.ranking import SOFTWARE, TOP, Conditions, Match, MatchClass, Needs, Requirement, Result, rank
 from app.ai.workflow import Trace, call_model, figures, timed
 
 
@@ -31,8 +32,15 @@ class Understanding(Conditions):
     decision: Literal["in_scope", "off_topic", "unsafe", "personal_data"]
     language: Language
     not_covered: bool = False
-    nearest: list[NeedTag] = []
+    nearest: list[str] = []
     question: str | None = None
+
+
+def _reply_schema() -> type[Understanding]:
+    """The same reply, but only with the purposes of the catalogue in use."""
+    keys = tuple(current().purposes)
+    return create_model("Understanding", __base__=Understanding, tags=(list[Literal[keys]], []),
+                        nearest=(list[Literal[keys]], []))  # fmt: skip
 
 
 class Reason(BaseModel):
@@ -64,24 +72,30 @@ class RecommendState(TypedDict, total=False):
     trace: Trace
 
 
-# Software does not move, so floors say nothing about it.
-_STAYS_PUT = {NeedTag.QUEUE_MANAGEMENT, NeedTag.DOCUMENT_DIGITISATION, NeedTag.VIDEO_ANALYTICS}
+HEAVY, MEDICINE = "heavy_transport", "medicine_delivery"  # purposes of the supplied catalogue
 
 
-def drop_lift_question(needs: Needs) -> None:
-    if needs.tags and set(needs.tags) <= _STAYS_PUT and Requirement.LIFT in needs.assumed:
+def drop_lift_question(needs: Needs, products: list[Product]) -> None:
+    """Software does not move, so floors say nothing about it."""
+    suited = [p for p in products if set(p.primary_tags) & set(needs.tags)]
+    if suited and Requirement.LIFT in needs.assumed and all(p.category == SOFTWARE for p in suited):
         needs.lift_required, needs.assumed = None, []
 
 
-def interpret(found: Understanding, request: str) -> tuple[Needs, dict[Requirement, str], list[str]]:
+def interpret(
+    found: Understanding, request: str, products: list[Product]
+) -> tuple[Needs, dict[Requirement, str], list[str]]:
     """Keep only what the user's words support. A floor count suggests a lift, so it becomes an open question."""
     needs = Needs.model_validate(found.model_dump(include=set(Conditions.model_fields)))
     notes, basis = [], {}
-    needs.tags = list(dict.fromkeys(needs.tags or (found.nearest[:2] if found.not_covered else [])))
-    both = {NeedTag.HEAVY_TRANSPORT, NeedTag.MEDICINE_DELIVERY} <= set(needs.tags)
+    known = current().purposes
+    needs.tags = [
+        t for t in dict.fromkeys(needs.tags or (found.nearest[:2] if found.not_covered else [])) if t in known
+    ]
+    both = {HEAVY, MEDICINE} <= set(needs.tags)
     if both and not texts.mentions_medicine(request):  # "heavy medical supplies" is one need, not two
         notes.append("Ignored a guessed purpose: medicine_delivery")
-        needs.tags.remove(NeedTag.MEDICINE_DELIVERY)
+        needs.tags.remove(MEDICINE)
     needs.any_purpose = needs.any_purpose and len(needs.tags) > 1
     if needs.setting and not texts.mentions_setting(request, needs.setting):
         notes.append(f"Ignored a guessed setting: {needs.setting}")
@@ -100,7 +114,7 @@ def interpret(found: Understanding, request: str) -> tuple[Needs, dict[Requireme
     elif needs.lift_required:
         notes.append("Ignored a guessed lift requirement")
         needs.lift_required = None
-    drop_lift_question(needs)
+    drop_lift_question(needs, products)
     if not needs.assumed:
         basis = {}
     needs.unsupported = [p.strip()[:120] for p in needs.unsupported if p.strip()]
@@ -115,13 +129,17 @@ def build_graph(llm: Llm | None, products: list[Product]):
     def understand(state: RecommendState) -> RecommendState:
         known = state["language"]
         instructions = texts.UNDERSTAND.format(
-            tags="\n".join(f"- {tag}: {names['en']}" for tag, names in texts.TAG_NAMES.items()),
+            tags="\n".join(f"- {tag}: {purpose.en}" for tag, purpose in current().purposes.items()),
+            kinds=", ".join(dict.fromkeys(p.category for p in products)),
+            nearest_example=", such as food_delivery for a machine that cooks"
+            if "food_delivery" in current().purposes
+            else "",
             language={"ms": "Bahasa Melayu", "en": "English", None: "the language of the request"}[known],
         )
         if state["already_asked"]:
             instructions += texts.SECOND_TRY
-        result = call_model(llm, state["trace"], instructions, {"request": state["request"]}, Understanding)
-        needs, basis, notes = interpret(result, state["request"])
+        result = call_model(llm, state["trace"], instructions, {"request": state["request"]}, _reply_schema())
+        needs, basis, notes = interpret(result, state["request"], products)
         state["trace"].notes += notes
         return {"understanding": result, "needs": needs, "basis": basis, "language": known or result.language}
 

@@ -3,6 +3,8 @@
 from sqlalchemy.orm import Session
 
 from app.ai.gemini import AiError, Embedder, Llm
+from app.ai.ingestion import injection
+from app.ai.language import detect_language
 from app.ai.rag import prompts
 from app.ai.rag.graph import QaState, build_graph
 from app.ai.rag.retrieval import Evidence, Scope, drop_orders, search
@@ -16,6 +18,8 @@ from app.services import saved
 from app.services.documents import readable_documents
 from app.services.query_log import check_rate, logged_request
 
+TRANSLATION_PAGES = 20  # below this, two documents often have the same number of pages by chance
+
 
 def run_workflow(
     db: Session, llm: Llm, embedder: Embedder, question: str, trace: Trace, documents: list[Document]
@@ -25,12 +29,13 @@ def run_workflow(
     scope = Scope(tuple(d.id for d in documents), settings.index_id, settings.min_similarity)
 
     def find(vector, language) -> list[Evidence]:
-        evidence, dropped = drop_orders(db, search(db, vector, language, scope))
+        evidence, dropped = drop_orders(db, search(db, vector, language, scope, question))
         if dropped:
             trace.notes.append(f"Passages held back because they give orders to an AI: {dropped}")
         return evidence
 
-    graph = build_graph(llm, embedder, find, settings.verify_answers)
+    titles = [d.name[:150] for d in documents[:60] if not injection.find(d.name)]
+    graph = build_graph(llm, embedder, find, settings.verify_answers, titles)
     return graph.invoke({"question": question, "searched": len(documents), "trace": trace})
 
 
@@ -78,6 +83,17 @@ def reference(document: Document) -> DocumentRef:
     return DocumentRef(id=document.id, name=document.name, issuer=document.issuer, version=document.version)
 
 
+def is_translation(first: Document, second: Document, evidence: list[Evidence]) -> bool:
+    """Whether two documents look like one publication in two languages: as many pages, in different languages.
+
+    The model is told that a translation is not a different answer, but it often reports one.
+    """
+    if first.page_count != second.page_count or first.page_count < TRANSLATION_PAGES:
+        return False
+    spoken = [detect_language(" ".join(e.text for e in evidence if e.document_id == d.id)) for d in (first, second)]
+    return None not in spoken and spoken[0] != spoken[1]
+
+
 def to_answer(state: QaState, documents: list[Document]) -> AnswerOut:
     """Number the cited pages in reading order. Pages come from the database, never from the model."""
     by_id = {d.id: d for d in documents}
@@ -116,6 +132,9 @@ def to_answer(state: QaState, documents: list[Document]) -> AnswerOut:
         )
         for s in state.get("statements", [])
     ]
+    cited = [by_id[i] for i in dict.fromkeys(c.document_id for c in citations)]
+    others = [by_id[i] for i in state.get("separate", []) if statements]
+    separate = [d for d in others if not any(is_translation(d, c, state["evidence"]) for c in cited)]
     return AnswerOut(
         status=state["status"],
         language=state["language"],
@@ -125,7 +144,7 @@ def to_answer(state: QaState, documents: list[Document]) -> AnswerOut:
         citations=citations,
         not_covered=state.get("not_covered", []) if statements else [],
         searched=[reference(d) for d in documents] if state["status"] != "refused" else [],
-        separate=[reference(by_id[i]) for i in state.get("separate", []) if statements],
+        separate=[reference(d) for d in separate],
         verified=state.get("verified", False),
         left_out=state.get("left_out", False),
     )

@@ -46,8 +46,8 @@ export function useCatalogueText() {
   const { lang } = useLanguage()
   const malay = computed(() => lang.value === 'ms')
   return {
-    category: (name: string) => (malay.value ? categories[name]?.ms ?? name : name),
-    use: (p: { use_case: string }) => (malay.value ? uses[p.use_case] ?? p.use_case : p.use_case),
+    category: (p: { category: string; category_ms?: string | null }) => (malay.value ? categories[p.category]?.ms ?? p.category_ms ?? p.category : p.category),
+    use: (p: { use_case: string; use_case_ms?: string | null }) => (malay.value ? uses[p.use_case] ?? p.use_case_ms ?? p.use_case : p.use_case),
     setting: (name: string) => (malay.value ? settings[name] ?? name : name),
     icon: (name: string): IconName => categories[name]?.icon ?? 'software',
   }

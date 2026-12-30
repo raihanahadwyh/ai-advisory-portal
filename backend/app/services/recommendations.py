@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.gemini import AiError, Llm
-from app.ai.recommender import texts
+from app.ai.recommender import purposes, texts
 from app.ai.recommender.catalogue import Product
 from app.ai.recommender.graph import RecommendState, build_graph, drop_lift_question
 from app.ai.recommender.ranking import Criterion, Match, Needs, Requirement, Result, check
@@ -21,16 +21,21 @@ from app.schemas.api import (
     RequirementOut,
 )
 from app.services import saved
+from app.services.catalogue import purposes_in_use
 from app.services.query_log import check_rate, check_recalculation_rate, logged_request, own_entry
 
 
 def all_products(db: Session) -> list[Product]:
+    """The products in use. From here on, this request uses their purposes too."""
+    purposes.use(purposes_in_use(db))
     return [Product.model_validate(r) for r in db.scalars(select(ProductRecord).order_by(ProductRecord.id))]
 
 
-def _require_products(db: Session) -> None:
-    if db.scalar(select(ProductRecord.id).limit(1)) is None:
+def _require_products(db: Session) -> list[Product]:
+    products = all_products(db)
+    if not products:
         raise AppError(503, "catalogue_unavailable", "The product catalogue is not available yet.")
+    return products
 
 
 def run_workflow(db: Session, llm: Llm, request: str, already_asked: bool, trace: Trace) -> RecommendState:
@@ -44,9 +49,10 @@ def recommend(
     parent = own_entry(db, user, clarification_of) if clarification_of else None
     if parent is not None and parent.status != "clarifying":
         raise AppError(404, "not_found", "That request can no longer be continued. Please start again.")
-    if category is not None and (parent is None or category not in texts.CATEGORIES):
+    products = _require_products(db)
+    replies = purposes.current().quick_replies()
+    if category is not None and (parent is None or category not in replies):
         raise AppError(422, "invalid_request", "Choose one of the suggested replies.")
-    _require_products(db)
     check_rate(user)
     need = mask_identifiers(need.strip())
     request = f"{parent.question}\n{need}" if parent else need
@@ -55,9 +61,9 @@ def recommend(
         return _answer(db, llm, user, need, request, trace, parent, None)
     # A quick reply names known purposes, so nothing has to be interpreted again.
     needs = Needs.model_validate(parent.details["needs"])
-    needs.tags = list(texts.CATEGORIES[category][1])
+    needs.tags = list(replies[category][1])
     needs.any_purpose, needs.purpose = len(needs.tags) > 1, "known"
-    drop_lift_question(needs)
+    drop_lift_question(needs, products)
     preset = {"needs": needs, "language": parent.language, "basis": parent.details.get("basis", {})}
     return _answer(db, llm, user, need, request, trace, parent, preset)
 
@@ -77,6 +83,8 @@ def recalculate(db: Session, user: User, reference: str, needs: Needs) -> Recomm
     # These are the user's own earlier words. New ones are not accepted, because nobody would have checked them.
     needs.unsupported = [p for p in needs.unsupported if p in before.unsupported]
     needs.tags = list(dict.fromkeys(needs.tags))
+    if not set(needs.tags) <= set(purposes.current().purposes):
+        raise AppError(422, "purpose_needed", "Choose at least one purpose.")
     needs.any_purpose = needs.any_purpose and len(needs.tags) > 1
     preset = {
         "needs": needs, "language": parent.language or "ms", "basis": parent.details.get("basis", {}),
@@ -167,7 +175,17 @@ def to_result(state: RecommendState, request: str) -> RecommendationOut:
             ],
             price=texts.price(p, language),
             **p.model_dump(
-                include={"use_case", "setting", "payload_kg", "runtime_hours", "lift", "languages", "lead_time_weeks"}
+                include={
+                    "use_case",
+                    "setting",
+                    "payload_kg",
+                    "runtime_hours",
+                    "lift",
+                    "languages",
+                    "lead_time_weeks",
+                    "use_case_ms",
+                    "category_ms",
+                }
             ),
         )
 
@@ -189,7 +207,9 @@ def to_result(state: RecommendState, request: str) -> RecommendationOut:
         explanation=explanation,
         relaxed=relaxed,
         relaxed_without=[texts.label(c, needs, language) for c in dropped],
-        quick_replies=[QuickReplyOut(key=k, label=names[language]) for k, (names, _) in texts.CATEGORIES.items()]
+        quick_replies=[
+            QuickReplyOut(key=k, label=names[language]) for k, (names, _) in purposes.current().quick_replies().items()
+        ]
         if status == "clarifying"
         else [],
     )

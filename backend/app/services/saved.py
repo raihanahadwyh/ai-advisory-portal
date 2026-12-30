@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai.rag import prompts
+from app.ai.recommender.purposes import current
 from app.ai.recommender.ranking import Needs
 from app.database.models import Document, DocumentChunk, QueryLog
 from app.schemas.api import AnswerOut
@@ -65,5 +66,8 @@ def understanding(db: Session, need: str) -> tuple[Needs, dict, str, datetime] |
     for entry in _same_request(db, "recommendation", need, "recommended", "no_match"):
         details = entry.details
         if "needs" in details and "saved_from" not in details:
-            return Needs.model_validate(details["needs"]), details.get("basis", {}), entry.language, entry.created_at
+            needs = Needs.model_validate(details["needs"])
+            if not set(needs.tags) <= set(current().purposes):
+                continue  # it was read for another catalogue
+            return needs, details.get("basis", {}), entry.language, entry.created_at
     return None

@@ -29,6 +29,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from app.ai import gemini  # noqa: E402
+from app.ai.recommender import purposes  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.security import failed_logins  # noqa: E402
 from app.database.session import get_engine, new_session  # noqa: E402
@@ -49,13 +50,15 @@ def clean():
     with get_engine().begin() as connection:
         connection.execute(
             text(
-                "TRUNCATE users, documents, document_pages, query_logs, audit_events, products, catalogue_imports RESTART IDENTITY CASCADE"
+                "TRUNCATE users, documents, document_pages, query_logs, audit_events, products, catalogue_imports, catalogue_drafts RESTART IDENTITY CASCADE"
             )
         )
     for path in get_settings().storage_dir.glob("*"):
         path.unlink()
     failed_logins._events.clear()
     gemini._resting.clear()
+    purposes.use(None)
+    purposes.supplied.cache_clear()
     for limiter in ("ai_requests", "recalculations"):
         getattr(query_log, limiter)._events.clear()
 

@@ -24,11 +24,11 @@ from app.schemas.api import (
     BlankPagesIn,
     DocumentChanges,
     DocumentOut,
-    DocumentRef,
     FindingOut,
     PageOut,
     RestartIn,
     ReviewIn,
+    SearchableOut,
 )
 from app.services import documents as service
 from app.services.inspection import readable_path
@@ -79,8 +79,11 @@ def list_all(db: Db, user: AdminUser) -> list[DocumentOut]:
 
 
 @router.get("/searchable")
-def searchable(db: Db, user: CurrentUser) -> list[DocumentRef]:
-    return [reference(d) for d in service.readable_documents(db)]
+def searchable(db: Db, user: CurrentUser) -> list[SearchableOut]:
+    return [
+        SearchableOut(**reference(d).model_dump(), example=service.official_details(d.sha256).get("example"))
+        for d in service.readable_documents(db)
+    ]
 
 
 @router.get("/{document_id}/file")

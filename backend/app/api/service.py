@@ -4,7 +4,7 @@ from collections import Counter
 
 from fastapi import APIRouter
 
-from app.ai.recommender.texts import TAG_NAMES
+from app.ai.recommender.purposes import current
 from app.api.deps import CurrentUser, Db
 from app.core.config import get_settings
 from app.schemas.api import FeedbackIn, PurposeOut, ServiceOut
@@ -19,7 +19,10 @@ router = APIRouter(prefix="/api", tags=["service"])
 def about(db: Db) -> ServiceOut:
     settings = get_settings()
     products = all_products(db)
-    catalogue = active_import(db)
+    catalogue, in_use = active_import(db), current().purposes
+    served = {tag for p in products for tag in p.primary_tags}
+    in_use = {tag: p for tag, p in in_use.items() if tag in served}
+    examples = [p.example.model_dump() for p in in_use.values() if p.example]
     return ServiceOut(
         contact_email=settings.contact_email,
         contact_phone=settings.contact_phone,
@@ -28,8 +31,9 @@ def about(db: Db) -> ServiceOut:
         max_pages=settings.max_pages,
         products=len(products),
         categories=dict(Counter(p.category for p in products)),
+        examples=examples[-3:],
         catalogue_loaded_on=catalogue.created_at if catalogue else None,
-        purposes=[PurposeOut(key=tag, **names) for tag, names in TAG_NAMES.items()],
+        purposes=[PurposeOut(key=tag, en=p.en, ms=p.ms) for tag, p in in_use.items()],
     )
 
 

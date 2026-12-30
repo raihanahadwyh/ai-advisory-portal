@@ -4,6 +4,7 @@ from enum import StrEnum
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    JSON,
     BigInteger,
     CheckConstraint,
     DateTime,
@@ -204,17 +205,19 @@ class ProductRecord(Base):
     name: Mapped[str] = mapped_column(String(100))
     category: Mapped[str] = mapped_column(String(100))
     use_case: Mapped[str] = mapped_column(Text)
-    setting: Mapped[str] = mapped_column(String(50))
+    setting: Mapped[str | None] = mapped_column(String(50))
     payload_kg: Mapped[float | None]
     runtime_hours: Mapped[float | None]
     lift: Mapped[bool | None]
-    languages: Mapped[list[str] | None] = mapped_column(ARRAY(String(2)))
+    languages: Mapped[list[str] | None] = mapped_column(ARRAY(String(20)))
     price_min: Mapped[int | None]
     price_max: Mapped[int | None]
     price_per_site: Mapped[bool]
     lead_time_weeks: Mapped[int | None]
     primary_tags: Mapped[list[str]] = mapped_column(ARRAY(String(40)))
     related_tags: Mapped[list[str]] = mapped_column(ARRAY(String(40)))
+    use_case_ms: Mapped[str | None] = mapped_column(Text)
+    category_ms: Mapped[str | None] = mapped_column(String(120))
 
 
 class CatalogueImport(Base):
@@ -231,3 +234,19 @@ class CatalogueImport(Base):
     original: Mapped[bytes] = mapped_column(LargeBinary)
     cleaned: Mapped[str] = mapped_column(Text)
     report: Mapped[dict] = mapped_column(JSONB)
+    # JSON, not JSONB, because it keeps the order of the purposes
+    purposes: Mapped[dict] = mapped_column(JSON)  # as reviewed when this catalogue was approved
+    approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))  # empty: the start-up or the command
+
+
+class CatalogueDraft(Base):
+    """An uploaded catalogue that waits for an administrator. Nothing in it is used. There is at most one."""
+
+    __tablename__ = "catalogue_drafts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    filename: Mapped[str] = mapped_column(String(255))
+    original: Mapped[bytes] = mapped_column(LargeBinary)
+    suggested: Mapped[dict] = mapped_column(JSON)  # purposes proposed by AI, not reviewed yet

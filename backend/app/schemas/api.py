@@ -3,7 +3,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.ai.recommender.catalogue import NeedTag
 from app.ai.recommender.ranking import MatchClass, Needs, Requirement, Result
 from app.database.models import Classification, DocumentStatus, ExtractionMethod, Role
 
@@ -93,6 +92,10 @@ class DocumentRef(BaseModel):
     name: str
     issuer: str | None
     version: str | None
+
+
+class SearchableOut(DocumentRef):
+    example: dict[Literal["en", "ms"], str] | None = None  # a question to start with, for the supplied documents
 
 
 class PageOut(BaseModel):
@@ -213,16 +216,18 @@ class ProductOut(BaseModel):
     # Empty: the catalogue does not say.
     lead_time_weeks: int | None
     use_case: str
-    setting: str
+    setting: str | None
     payload_kg: float | None
     runtime_hours: float | None
     lift: bool | None
     languages: list[str] | None
+    use_case_ms: str | None  # empty: the pages use their own word list, or English
+    category_ms: str | None
 
 
 class RequirementOut(BaseModel):
     key: Requirement
-    tags: list[NeedTag]
+    tags: list[str]
     label: str
     state: Literal["stated", "preferred", "assumed"]
     basis: str | None  # the user's words behind an assumption
@@ -257,9 +262,82 @@ class RecommendationOut(BaseModel):
 
 
 class PurposeOut(BaseModel):
-    key: NeedTag
+    key: str
     ms: str
     en: str
+
+
+class TwoLanguages(BaseModel):
+    en: str
+    ms: str
+
+
+class IssueOut(BaseModel):
+    level: Literal["error", "warning", "corrected"]
+    code: str
+    row: int | None
+    column: str | None
+    original: str | None
+    problem: TwoLanguages
+    action: TwoLanguages
+
+
+class CheckOut(BaseModel):
+    """What was found in an uploaded CSV."""
+
+    filename: str
+    verdict: Literal["READY", "NEEDS APPROVAL", "REJECTED"]
+    rows: int
+    rows_valid: int
+    missing_values: int
+    duplicates: int
+    errors: int
+    warnings: int
+    corrected: int
+    issues: list[IssueOut]
+
+
+class CatalogueProductOut(BaseModel):
+    id: str
+    name: str
+    category: str
+    category_ms: str | None
+    use_case: str
+    use_case_ms: str | None
+    purposes: list[TwoLanguages]
+
+
+class DraftProductOut(BaseModel):
+    """A product whose purpose nobody has reviewed yet."""
+
+    row: int
+    id: str
+    name: str
+    use_case: str
+    suggested: str | None  # by AI
+
+
+class DraftOut(BaseModel):
+    id: int
+    check: CheckOut
+    ready_products: int
+    new_products: list[DraftProductOut]
+    purposes: list[PurposeOut]
+    suggestions: Literal["complete", "partial", "failed"] | None
+
+
+class CatalogueOut(BaseModel):
+    filename: str | None
+    loaded_on: datetime | None
+    approved_by: str | None
+    products: list[CatalogueProductOut]
+    draft: DraftOut | None
+    rejected: CheckOut | None = None  # the file just uploaded had an error, so it was not kept
+
+
+class ApproveCatalogueIn(BaseModel):
+    choices: dict[str, str | None] = Field(default={}, max_length=5000)  # product ID: purpose, or empty to leave it out
+    warnings_accepted: bool = False
 
 
 class ServiceOut(BaseModel):
@@ -272,5 +350,6 @@ class ServiceOut(BaseModel):
     max_pages: int
     products: int
     categories: dict[str, int]
+    examples: list[dict[Literal["en", "ms"], str]]  # requests that a user can click
     catalogue_loaded_on: datetime | None
     purposes: list[PurposeOut]

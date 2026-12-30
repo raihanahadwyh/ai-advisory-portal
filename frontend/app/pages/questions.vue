@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Answer, DocumentRef } from '~/types/api'
+import type { Answer, DocumentRef, SearchableDocument } from '~/types/api'
 
 definePageMeta({ chat: true })
 const { lang, t } = useLanguage()
@@ -10,20 +10,22 @@ useThread(turns)
 const question = ref('')
 const form = useTemplateRef('form')
 const scope = useTemplateRef<HTMLDetailsElement>('scope')
-const documents = ref<DocumentRef[]>()
+const documents = ref<SearchableDocument[]>()
 const chosen = ref<number[]>([])
 const comparisons = ref<Record<number, { document: DocumentRef; reply?: Answer; failure?: ReturnType<typeof failureOf> }[]>>({})
 
-const examples = computed(() => lang.value === 'ms'
-  ? ['Apakah prinsip AI yang bertanggungjawab untuk sektor awam?', 'Apakah sasaran Rangka Tindakan Ekonomi Digital Malaysia?', 'Siapakah aktor AI dan apakah tanggungjawab mereka?']
-  : ['What are the key responsible AI principles?', 'What are the targets of the Malaysia Digital Economy Blueprint?', 'Who are the AI actors and what are they responsible for?'])
+/** One question for each of the first documents. A new document gets a general one, so any PDF works. */
+const examples = computed(() => {
+  const questions = documents.value?.map((d) => d.example?.[lang.value] ?? t('ask.example', { title: d.name })) ?? []
+  return [...new Set(questions)].slice(0, 3)
+})
 const waiting = (sent: { document_ids?: number[] }) => {
   const n = sent.document_ids?.length ?? documents.value?.length ?? 0
   return [n === 1 ? t('ask.busy.search.one') : t('ask.busy.search', { n }), t('ask.busy.check')]
 }
 
 onMounted(async () => {
-  documents.value = await $fetch<DocumentRef[]>('/api/documents/searchable').catch(() => undefined)
+  documents.value = await $fetch<SearchableDocument[]>('/api/documents/searchable').catch(() => undefined)
   chosen.value = documents.value?.map((d) => d.id) ?? []
 })
 function ask(text = question.value) {

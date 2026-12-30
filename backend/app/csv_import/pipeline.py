@@ -19,7 +19,11 @@ MISSING = {"", "null", "n/a", "na", "none", "nil", "-", "–", "—", "tiada", "
 
 
 class Invalid(ValueError):
-    """The value cannot be read. The message is for the person who corrects the file."""
+    """The value cannot be read. The code names a sentence in messages.py for the person who corrects the file."""
+
+    def __init__(self, code: str, **params):
+        super().__init__(code)
+        self.code, self.params = code, params
 
 
 @dataclass(frozen=True)
@@ -81,52 +85,52 @@ def _match_header(header: list[str], names: dict, schema: Schema, report: Report
     for position, original in enumerate(header):
         column = names.get(simplify(original))
         if not original.strip():
-            report.error(f"Column {position + 1} has no name", row=1)
+            report.error("unnamed_column", row=1, n=position + 1)
         elif column is None:
-            report.warn("Unknown column", "Not used, unless you add it to the schema.", row=1, column=tidy(original))
+            report.warn("unknown_column", row=1, column=tidy(original))
         elif column in columns.values():
-            report.error("The same column appears twice", row=1, column=column.name, original=original)
+            report.error("repeated_column", row=1, column=column.name, original=original)
         else:
             columns[position] = column
             report.header_mapping[original] = column.name
             if original not in (column.name, *column.headers):
-                report.corrected("Header written differently", f"Read as {column.name}.", 1, column.name, original)
+                report.corrected("header_style", 1, column.name, original)
     for column in schema.columns:
         if column not in columns.values():
             if column.required:
-                report.error("A required column is missing", row=1, column=column.name)
+                report.error("missing_required_column", row=1, column=column.name)
             else:
-                report.warn("The column is missing", "Its values are unknown.", row=1, column=column.name)
+                report.warn("missing_column", row=1, column=column.name)
     return columns
 
 
 def _value(original: str, column: Column, line: int, report: Report) -> object:
     text = tidy(original)
     if text != original:
-        report.corrected("Extra spaces or invisible characters", "Removed.", line, column.name, original)
+        report.corrected("untidy", line, column.name, original)
     if text.casefold() in MISSING:
         report.missing_values += 1
         if column.required:
-            report.error("A required value is missing", line, column.name, original)
+            report.error("required_value", line, column.name, original)
         else:
-            report.warn("No value", "Kept as unknown.", line, column.name, original)
+            report.warn("no_value", line, column.name, original)
         return None
     if injection.find(text):
-        report.error("The text contains instructions to an AI", line, column.name, text)
+        report.error("ai_orders", line, column.name, text)
         return None
     if _formula(text):
-        report.warn("Looks like a spreadsheet formula", "Kept as plain text, never run.", line, column.name, text)
+        report.warn("formula", line, column.name, text)
     if re.search(r"<\s*[a-z/!]", text, re.IGNORECASE):
-        report.warn("Looks like HTML", "Kept as plain text, never run.", line, column.name, text)
+        report.warn("html", line, column.name, text)
     try:
         value = column.read(text)
     except Invalid as exc:
-        report.error(str(exc), line, column.name, text)
+        report.error(exc.code, line, column.name, text, **exc.params)
         return None
     if value != text:
         report.standardised[column.name] = report.standardised.get(column.name, 0) + 1
     if column.known and not column.known(value):
-        report.warn("New value", "Check that it is not a typing mistake.", line, column.name, text)
+        report.warn("new_value", line, column.name, text)
     return value
 
 
@@ -139,14 +143,14 @@ def _find_duplicates(result: Cleaned, schema: Schema) -> None:
             if value in seen:
                 result.report.duplicates += 1
                 result.report.rows_rejected += 1
-                result.report.error(f"Already used in row {seen[value]}", line, key, str(record[key]))
+                result.report.error("repeated_id", line, key, str(record[key]), first=seen[value])
             seen.setdefault(value, line)
     rows: dict[str, int] = {}
     for line, record in zip(result.lines, result.records, strict=True):
         content = repr([v for name, v in record.items() if name not in keys]).casefold()
         if content in rows:
             result.report.duplicates += 1
-            result.report.warn(f"Same details as row {rows[content]}", "Kept. Check that both are needed.", line)
+            result.report.warn("same_details", line, first=rows[content])
         rows.setdefault(content, line)
 
 

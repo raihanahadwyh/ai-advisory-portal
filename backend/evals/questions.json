@@ -1,12 +1,13 @@
 {
- "version": "2026-12-28",
- "note": "Drafted by the AI assistant from the documents. Expected pages use PDF page numbers and need human review.",
+ "version": "2026-12-30",
+ "note": "Drafted by the AI assistant from the documents. Expected pages use PDF page numbers and need human review. A document may have several known copies. Pages are those of the first copy; removed_pages lists its pages that another copy does not have.",
  "documents": {
-  "jdn": "d5cca3a1d9e9b15ff55fab2da6316f81d40050a87c07b33671a33e4a69f76a1b",
-  "mydigital_en": "e0f371bd6b8436ec81ebc0acb029ca3a405fff428526a1c2eb21d4f53b5fb0bb",
-  "aige": "72df1a49c50749af2c4489e1e2a0b5e63774a93796d212cbac651ece3552a192",
-  "mydigital_ms": "290297207802652489d62ec7871f44040307f9adaadfdb4a4c528193e13d4432"
+  "jdn": ["d5cca3a1d9e9b15ff55fab2da6316f81d40050a87c07b33671a33e4a69f76a1b", "d209095411b74762707ab8e330d898a6f9178a62b6b2b266d8175873172dece1"],
+  "mydigital_en": ["e0f371bd6b8436ec81ebc0acb029ca3a405fff428526a1c2eb21d4f53b5fb0bb", "8d29b90f0b23720261cdf7073df2886be3af654f37300ff12b9c5e6c0b6b3d05"],
+  "aige": ["72df1a49c50749af2c4489e1e2a0b5e63774a93796d212cbac651ece3552a192", "53ad6738d33e80f2692319a8e48dbc170e54b363d4104680ba37c24c5ae20a93"],
+  "mydigital_ms": ["290297207802652489d62ec7871f44040307f9adaadfdb4a4c528193e13d4432"]
  },
+ "removed_pages": {"53ad6738d33e80f2692319a8e48dbc170e54b363d4104680ba37c24c5ae20a93": [10]},
  "cases": [
   {
    "id": "gdp-en",
@@ -215,16 +216,10 @@
    "expect": "answered",
    "pages": {
     "mydigital_en": [
-     11,
-     86,
-     87,
-     89
+     11
     ],
     "mydigital_ms": [
-     11,
-     86,
-     87,
-     89
+     11
     ]
    }
   },
@@ -446,6 +441,7 @@
      50,
      68,
      75,
+     91,
      110
     ],
     "aige": []

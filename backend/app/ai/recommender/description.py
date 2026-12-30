@@ -23,7 +23,7 @@ _SAME = {
     "food": "makanan",
     "gauge": "tolok",
     "government": "kerajaan",
-    "inspection": "inspect pemeriksaan",
+    "inspection": "inspect check checking pemeriksaan memeriksa periksa",
     "locked": "lock lockable locking berkunci",
     "management": "manage managing pengurusan",
     "medicine": "medication ubat",
@@ -40,7 +40,7 @@ _SAME = {
     "search": "searching searchable carian mencari cari",
     "specimen": "sample spesimen",
     "supply": "supplies bekalan",
-    "thermal": "terma termal haba",
+    "thermal": "terma termal haba temperature suhu",
     "tray": "dulang",
     "ward": "wad",
 }

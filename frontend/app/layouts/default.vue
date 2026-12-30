@@ -15,7 +15,7 @@ const groups = computed(() => {
   ]
   const manage: typeof services = [
     ...(user.value?.role === 'admin'
-      ? [{ to: '/documents', text: t('nav.documents'), icon: 'documents' as const }, { to: '/admin/logs', text: t('nav.log'), icon: 'log' as const }]
+      ? [{ to: '/documents', text: t('nav.documents'), icon: 'documents' as const }, { to: '/catalogue', text: t('nav.catalogue'), icon: 'catalogue' as const }, { to: '/admin/logs', text: t('nav.log'), icon: 'log' as const }]
       : []),
   ]
   return [{ name: t('nav.services'), links: services }, ...(manage.length ? [{ name: t('nav.manage'), links: manage }] : [])]

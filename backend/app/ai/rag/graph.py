@@ -95,12 +95,15 @@ def build_graph(
     embedder: Embedder,
     search: Callable[[Sequence[float], Language], list[Evidence]],
     verify_answers: bool = True,
+    titles: Sequence[str] = (),  # of the documents that can be searched, so the first check knows their subjects
 ):
     def language(state: QaState) -> QaState:
         return {"language": detect_language(state["question"])}
 
     def guard(state: QaState) -> QaState:
-        result = call_model(llm, state["trace"], prompts.GUARD, {"question": state["question"]}, GuardDecision)
+        result = call_model(
+            llm, state["trace"], prompts.GUARD, {"question": state["question"], "documents": titles}, GuardDecision
+        )
         # Counting words is repeatable, so the model decides only when that is inconclusive.
         return {"decision": result.decision, "language": state["language"] or result.language}
 

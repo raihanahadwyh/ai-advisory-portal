@@ -43,7 +43,7 @@ async function compare() {
           <div class="summary">
             <StatusBadge :tone="matchTone[p.match]">{{ t(`find.${p.match}`) }}</StatusBadge>
             <h3>{{ i + 1 }}. {{ p.name }}</h3>
-            <p class="muted">{{ words.category(p.category) }}. {{ words.use(p) }}.</p>
+            <p class="muted">{{ words.category(p) }}. {{ words.use(p) }}.</p>
             <p><strong>{{ p.count }}.</strong> {{ p.reason }}</p>
             <p><strong>{{ t('find.gap') }}:</strong> {{ p.gap ?? t('find.gap.none') }}.</p>
           </div>

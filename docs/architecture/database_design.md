@@ -83,6 +83,8 @@ The check `ck_documents_approved` refuses `ready`, `processing`, `searchable` an
 
 The catalogue in use, written only by a checked import (see [CSV data pipeline](csv_data_pipeline.md)). Prices are stored as `price_min`, `price_max` and `price_per_site`. A payload of 0 means the product does not carry loads. An empty value means that the catalogue does not say.
 
-`catalogue_imports` keeps every catalogue that was put in use: original file, cleaned copy, report and SHA-256. A unique index allows only one active row.
+`catalogue_imports` keeps every catalogue that was put in use: original file, cleaned copy, report and SHA-256. A unique index allows only one active row. It also keeps the purposes and who approved them.
+
+`catalogue_drafts` holds at most one uploaded catalogue that waits for approval. Nothing in it is used.
 
 `query_logs.parent_id` links the reply to a clarifying question with the original request.

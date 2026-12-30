@@ -48,7 +48,7 @@ def only(client):
 
 
 def events(db, event=None):
-    rows = db.scalars(select(AuditEvent).order_by(AuditEvent.id)).all()
+    rows = db.scalars(select(AuditEvent).where(~AuditEvent.event.startswith("catalogue")).order_by(AuditEvent.id)).all()
     return [e for e in rows if event in (None, e.event)]
 
 

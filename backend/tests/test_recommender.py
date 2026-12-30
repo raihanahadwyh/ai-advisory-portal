@@ -1,25 +1,26 @@
 import json
+from enum import StrEnum
 
 import pytest
 from sqlalchemy import select
 
 from app.ai.gemini import AiError
-from app.ai.recommender.catalogue import NeedTag
+from app.ai.recommender.catalogue import read_catalogue
 from app.ai.recommender.description import describes
 from app.ai.recommender.graph import Reasons, Understanding, interpret
-from app.ai.recommender.ranking import NEARBY, TOP, Needs, Requirement, Weights, rank
-from app.ai.recommender.texts import CATEGORIES, TAG_NAMES, count, explain_unmet, facts, gap, label, main_gap
+from app.ai.recommender.purposes import supplied
+from app.ai.recommender.ranking import TOP, Needs, Requirement, Weights, rank
+from app.ai.recommender.texts import count, explain_unmet, facts, gap, label, main_gap
 from app.api.recommendations import language_model
 from app.core.config import REPO_ROOT
 from app.database.models import ProductRecord, QueryLog
 from app.main import app
-from app.services.catalogue import check_file
 from tests.conftest import sign_in
 from tests.fakes import FakeLlm
 
 URL = "/api/recommendations"
-T = NeedTag
-PRODUCTS = check_file(REPO_ROOT / "data" / "catalogue.csv").products
+T = StrEnum("T", {key.upper(): key for key in supplied().purposes})  # the purposes of the supplied catalogue
+PRODUCTS = read_catalogue("catalogue.csv", (REPO_ROOT / "data" / "catalogue.csv").read_bytes(), supplied())[1]
 BY_ID = {p.id: p for p in PRODUCTS}
 
 
@@ -51,7 +52,7 @@ def test_catalogue_matches_the_official_file(client, db):
 
 
 def test_every_tag_is_named_and_served():
-    assert set(TAG_NAMES) == set(NeedTag) == {t for p in PRODUCTS for t in p.primary_tags}
+    assert set(T) == {t for p in PRODUCTS for t in p.primary_tags}
 
 
 # Ranking
@@ -89,7 +90,7 @@ def test_top_three_and_their_labels(needs, expected):
 
 
 @pytest.mark.parametrize("purpose", ["known", "not_covered", "unclear"])
-@pytest.mark.parametrize("tag", list(NeedTag))
+@pytest.mark.parametrize("tag", list(T))
 @pytest.mark.parametrize(
     "extra", [{}, {"lift_required": True}, {"min_payload_kg": 900}, {"max_budget_rm": 50}, {"languages": ["TA"]}]
 )
@@ -106,10 +107,10 @@ def test_always_three_and_the_label_is_honest(tag, extra, purpose):
 
 def test_every_purpose_has_at_least_two_near_products():
     """So ranks 2 and 3 are never products from an unrelated field."""
-    for tag in NeedTag:
+    for tag in T:
         assert all(m.distance < 3 for m in rank(PRODUCTS, Needs(tags=[tag]))[:TOP]), tag
         related = [p for p in PRODUCTS if tag in p.related_tags]
-        assert (len(related) < 2) == (tag in NEARBY)
+        assert (len(related) < 2) == bool(supplied().near(tag))
 
 
 # The product description
@@ -134,7 +135,7 @@ def test_sms_alerts_are_found_in_the_description():
         ("P06", ["animated avatar", "avatar beranimasi", "call centre overflow", "take overflow calls"]),
         ("P07", ["thermal camera", "kamera terma"]),
         ("P08", ["night patrol", "rondaan malam", "night operation", "anomaly alerts", "amaran keganjilan"]),
-        ("P09", ["gauge reading", "bacaan tolok"]),
+        ("P09", ["gauge reading", "bacaan tolok", "check temperatures", "memeriksa suhu"]),
         ("P10", ["floor scrubbing"]),
         ("P11", ["vacuuming"]),
         ("P12", ["UV-C disinfection", "nyahjangkit UV-C"]),
@@ -153,7 +154,17 @@ def test_every_description_agrees_with_its_checks(product, phrases):
 
 
 @pytest.mark.parametrize(
-    "phrase", ["100% accuracy", "ISO certified", "no SMS alerts", "tanpa makluman SMS", "WhatsApp alerts", "the system"]
+    "phrase",
+    [
+        "100% accuracy",
+        "ISO certified",
+        "no SMS alerts",
+        "tanpa makluman SMS",
+        "WhatsApp alerts",
+        "the system",
+        "check blood pressure",
+        "temperature below 5 degrees",
+    ],
 )
 def test_what_a_description_does_not_say_is_not_assumed(phrase):
     assert not any(describes(p.use_case, phrase) for p in PRODUCTS)
@@ -230,7 +241,7 @@ def test_preference_affects_order_but_not_eligibility():
     assert not meets_all(first(needs))
 
 
-@pytest.mark.parametrize("tag", list(NeedTag))
+@pytest.mark.parametrize("tag", list(T))
 def test_first_choice_does_not_depend_on_the_weights(tag):
     needs = Needs(tags=[tag])
     for weights in (Weights(25, 25, 15, 10), Weights(50, 25, 60, 10), Weights(50, 25, 15, 60), Weights(50, 0, 0, 0)):
@@ -268,20 +279,20 @@ def test_every_check_and_reason_can_be_worded(language):
 )
 def test_floors_are_an_assumption_and_only_words_about_lifts_are_a_requirement(words, assumed, basis):
     for guess in (True, None):
-        needs, why, _ = interpret(reading(**{**MEDICINE, "lift_required": guess}), words)
+        needs, why, _ = interpret(reading(**{**MEDICINE, "lift_required": guess}), words, PRODUCTS)
         assert (needs.assumed == ["lift"]) == assumed and why.get("lift") == basis
     if not assumed:
-        assert interpret(reading(**MEDICINE), words)[0].lift_required
+        assert interpret(reading(**MEDICINE), words, PRODUCTS)[0].lift_required
 
 
 def test_floors_say_nothing_about_software():
-    needs, why, _ = interpret(reading(tags=["document_digitisation"]), "Digitise the records of our 3 floors")
+    needs, why, _ = interpret(reading(tags=["document_digitisation"]), "Digitise the records of our 3 floors", PRODUCTS)
     assert needs.lift_required is None and needs.assumed == [] and why == {}
 
 
 def test_guesses_without_words_behind_them_are_dropped():
     guess = reading(**{**MEDICINE, "setting": "indoor", "min_payload_kg": 20, "max_budget_rm": 5000})
-    needs, _, notes = interpret(guess, "A robot to deliver medicine")
+    needs, _, notes = interpret(guess, "A robot to deliver medicine", PRODUCTS)
     assert (needs.setting, needs.min_payload_kg, needs.max_budget_rm, needs.lift_required) == (None,) * 4
     assert len(notes) == 4
 
@@ -466,8 +477,8 @@ def test_quick_reply_uses_catalogue_categories_and_keeps_the_language(public, la
 
 
 def test_quick_replies_cover_real_products():
-    for names, tags in CATEGORIES.values():
-        assert set(names) == {"en", "ms"} and all(any(t in p.primary_tags for p in PRODUCTS) for t in tags)
+    for names, tags in supplied().quick_replies().values():
+        assert names.en and names.ms and all(any(t in p.primary_tags for p in PRODUCTS) for t in tags)
 
 
 def test_unknown_quick_reply_is_refused(public):

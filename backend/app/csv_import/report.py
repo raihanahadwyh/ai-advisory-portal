@@ -5,6 +5,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field
 
+from app.csv_import.messages import MESSAGES
+
 PIPELINE_VERSION = "1"  # change it when the cleaning rules change
 
 
@@ -16,11 +18,17 @@ class Level(StrEnum):
 
 class Issue(BaseModel):
     level: Level
-    problem: str
+    code: str
+    params: dict[str, str | int] = {}
     row: int | None = None  # line in the original file, as a spreadsheet shows it
     column: str | None = None
     original: str | None = None
-    action: str
+
+    def problem(self, language: str = "en") -> str:
+        return MESSAGES[self.code][language == "ms"].format(**self.params)
+
+    def action(self, language: str = "en") -> str:
+        return MESSAGES[self.code][2][language == "ms"]
 
 
 class Report(BaseModel):
@@ -40,21 +48,19 @@ class Report(BaseModel):
     standardised: dict[str, int] = {}  # field -> values rewritten in the portal's format
     issues: list[Issue] = []
 
-    def add(self, level: Level, problem: str, action: str, row=None, column=None, original: str | None = None) -> None:
+    def add(self, level: Level, code: str, row=None, column=None, original: str | None = None, **params) -> None:
         if original is not None and len(original) > 120:
             original = original[:117] + "..."
-        self.issues.append(
-            Issue(level=level, problem=problem, action=action, row=row, column=column, original=original)
-        )
+        self.issues.append(Issue(level=level, code=code, params=params, row=row, column=column, original=original))
 
-    def error(self, problem: str, row=None, column=None, original: str | None = None) -> None:
-        self.add(Level.ERROR, problem, "Not imported. Correct the file.", row, column, original)
+    def error(self, code: str, row=None, column=None, original: str | None = None, **params) -> None:
+        self.add(Level.ERROR, code, row, column, original, **params)
 
-    def warn(self, problem: str, action: str, row=None, column=None, original: str | None = None) -> None:
-        self.add(Level.WARNING, problem, action, row, column, original)
+    def warn(self, code: str, row=None, column=None, original: str | None = None, **params) -> None:
+        self.add(Level.WARNING, code, row, column, original, **params)
 
-    def corrected(self, problem: str, action: str, row=None, column=None, original: str | None = None) -> None:
-        self.add(Level.CORRECTED, problem, action, row, column, original)
+    def corrected(self, code: str, row=None, column=None, original: str | None = None, **params) -> None:
+        self.add(Level.CORRECTED, code, row, column, original, **params)
 
     def count(self, level: Level) -> int:
         return sum(issue.level == level for issue in self.issues)
@@ -74,6 +80,7 @@ class Report(BaseModel):
         return "NEEDS APPROVAL" if self.needs_a_person else "READY"
 
     def text(self) -> str:
+        """For the command line."""
         lines = [
             f"File          {self.filename} ({self.encoding or 'unknown encoding'}, separator {self.delimiter!r})",
             f"SHA-256       {self.sha256}",
@@ -93,5 +100,5 @@ class Report(BaseModel):
                 )
                 value = f" [{issue.original!r}]" if issue.original is not None else ""
                 start = f"  {level.upper():9} {place + ': ' if place else ''}"
-                lines.append(f"{start}{issue.problem}{value}. {issue.action}")
+                lines.append(f"{start}{issue.problem()}{value}. {issue.action()}")
         return "\n".join(lines)

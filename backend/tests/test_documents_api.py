@@ -1,9 +1,11 @@
 import io
+import json
 
 import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 
+from app import cli
 from app.ai.ingestion import sandbox
 from app.api.questions import ai_services
 from app.core.config import get_settings
@@ -127,11 +129,13 @@ def test_upload_needs_a_confirmation_that_the_document_is_open(admin, sent):
 def test_command_line_adds_official_documents_only(admin, db, monkeypatch):
     user = db.scalars(select(User).where(User.role == "admin")).one()
     content = make_pdf([BODY])
-    with pytest.raises(AppError, match="not an official document"):
+    with pytest.raises(AppError, match="nobody confirmed"):
         service.store_upload(db, io.BytesIO(content), "a.pdf", None, user, only_official=True)
     assert stored_files() == []
     monkeypatch.setattr(service, "official_details", lambda _: {"issuer": "JDN", "version": "2025"})
     assert service.store_upload(db, io.BytesIO(content), "a.pdf", None, user, only_official=True).issuer == "JDN"
+    other = make_pdf([BODY + " Another document."])
+    assert service.store_upload(db, io.BytesIO(other), "b.pdf", None, user).issuer == "JDN"  # --all-open
 
 
 def test_filename_cannot_choose_the_storage_path(admin):
@@ -268,3 +272,22 @@ def test_database_outage_gives_a_controlled_error(client):
         assert response.status_code == 503 and "internal" not in response.text
     finally:
         app.dependency_overrides.clear()
+
+
+def test_a_copy_recognised_later_gets_its_details(db, admin):
+    upload(admin, make_pdf([BODY]))
+    document = db.query(Document).one()
+    service.name_known_copies(db)
+    assert document.issuer is None  # an unknown file is left alone
+    known = json.loads(get_settings().official_documents_file.read_text(encoding="utf-8"))["documents"]
+    document.sha256 = next(iter(known))
+    db.commit()
+    service.name_known_copies(db)
+    assert document.issuer == known[document.sha256]["issuer"]
+
+
+def test_expected_pages_follow_the_copy_in_the_portal():
+    data = {"documents": {"a": ["first", "second"]}, "removed_pages": {"second": [10]}}
+    case = {"pages": {"a": [8, 10, 84]}}
+    assert cli.expected_pages(case, data, {"first": 1}) == {(1, 8), (1, 10), (1, 84)}
+    assert cli.expected_pages(case, data, {"second": 2}) == {(2, 8), (2, 83)}

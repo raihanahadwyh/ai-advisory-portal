@@ -9,6 +9,7 @@ from functools import lru_cache
 from typing import Protocol, TypeVar
 
 import httpx
+import httpx2
 from google import genai
 from google.genai import errors, types
 from pydantic import BaseModel, ValidationError
@@ -16,6 +17,8 @@ from pydantic import BaseModel, ValidationError
 from app.core.config import get_settings
 
 log = logging.getLogger("app.ai")
+# Google's library sends requests with httpx2, or with httpx if httpx2 is missing. A timeout looks different in each.
+NETWORK_ERRORS = (httpx.HTTPError, httpx2.HTTPError)
 Schema = TypeVar("Schema", bound=BaseModel)
 
 
@@ -64,8 +67,8 @@ class Problem:
 OUT_OF_TIME = Problem("The AI service did not answer in time.", True)
 
 
-def _examine(exc: errors.APIError | httpx.HTTPError) -> Problem:
-    if isinstance(exc, httpx.HTTPError):
+def _examine(exc: errors.APIError | httpx.HTTPError | httpx2.HTTPError) -> Problem:
+    if isinstance(exc, NETWORK_ERRORS):
         return Problem("The AI service could not be reached.", True)
     # The details name the limit that was reached. They hold no key or user text.
     limits = _quota_ids(exc)
@@ -80,7 +83,7 @@ def with_retries[Result](
     for attempt in range(len(waits) + 1):
         try:
             return call()
-        except (errors.APIError, httpx.HTTPError) as exc:
+        except (errors.APIError, *NETWORK_ERRORS) as exc:
             problem = _examine(exc)
         if not problem.temporary or attempt == len(waits):
             log.error("AI call failed", extra={"problem": problem.text, "attempts": attempt + 1})
@@ -158,7 +161,7 @@ class GeminiLlm:
             )
             try:
                 response = self.client.models.generate_content(model=model, contents=content, config=config)
-            except (errors.APIError, httpx.HTTPError) as exc:
+            except (errors.APIError, *NETWORK_ERRORS) as exc:
                 problem = _examine(exc)
                 problems.append(problem)
                 log.warning("AI model failed", extra={"model": model, "problem": problem.text})

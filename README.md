@@ -1,6 +1,6 @@
 # AI Advisory Portal
 
-A portal for a fictional Malaysian agency, Agensi Teknologi Awam (ATA). After login, users ask questions about official documents and see the page and words behind each answer, or describe a need and get matches from an 18-item catalogue. Administrators manage the documents and read the query log. The interface is in Bahasa Melayu and English, light or dark.
+A portal for a fictional Malaysian agency, Agensi Teknologi Awam (ATA). After login, users ask questions about official documents and see the page and words behind each answer, or describe a need and get matches from a product catalogue (18 items are supplied). Administrators manage the documents and read the query log. The interface is in Bahasa Melayu and English, light or dark.
 
 > **Status: complete for the assessment.** Both features work and have been evaluated on small question sets. Results and limits are in the [implementation status](docs/architecture/implementation_status.md).
 
@@ -94,28 +94,26 @@ node .output/server/index.mjs      # http://localhost:3000
 
 The PDFs are not in this repository because they are marked "all rights reserved". Use the files from the assessment email.
 
-**One command:** copy the PDFs into `data/documents`, then run:
+**One command:** copy the PDFs into `data/documents`, then run the command below. Copying alone does nothing: the folder is only read when you run it.
 
 ```bash
 docker compose exec backend python -m app.cli index
 ```
 
-**Or in the browser:** sign in as Admin, open **Dokumen** (Documents) and upload them. Only open (Terbuka) documents are accepted, so tick the box to confirm. The limit is 300 MB and 1,000 pages; the largest of these is 252 MB. The portal recognises the four official files by their content and fills in the issuer and year.
+**Or in the browser:** sign in as Admin, open **Dokumen** (Documents) and upload them. Only open (Terbuka) documents are accepted, so tick the box to confirm. The limit is 300 MB and 1,000 pages; the largest of these is 252 MB. The portal recognises the known copies of the four official files by their content and fills in the issuer and year. If the command says that nobody confirmed a file is open, it is another copy: add `--all-open` to confirm it yourself.
 
 The command waits for the malware scanner, then inspects and indexes each file. Indexing takes about 10 minutes, because it is paced to stay within the free per-minute limit. If it stops at a limit, run it again later and it continues.
 
 **Free-tier limits.** The defaults were chosen to fit figures reported for late 2026: 500 Flash-Lite requests and 1,000 embeddings a day. Indexing uses 583 embeddings. Each question uses three Flash-Lite requests (screen, answer, check) and one embedding. A need uses two, and changing its requirements uses none. Set `VERIFY_ANSWERS=false` to save the third request. Check your own limits in Google AI Studio.
 
-## Change the product catalogue
+## Use your own documents and catalogue
 
-A new `data/catalogue.csv` is checked and cleaned before it is used. A file with a mistake never replaces the catalogue in use.
+The portal is not limited to the supplied files.
 
-```bash
-docker compose exec backend python -m app.cli catalogue            # check and show the report
-docker compose exec backend python -m app.cli catalogue --import   # put it in use
-```
+- **Documents:** sign in as Admin, open **Dokumen** (Documents) and upload any open (Terbuka) PDF. For a folder of PDFs, use `index --all-open` instead of `index`; it means that you confirm all of them are Terbuka.
+- **Products:** open **Katalog produk** (Product catalogue) and upload a CSV. It is checked and cleaned, AI suggests what each new product is for, and nothing changes until you approve it.
 
-New products also need their purposes in `data/product_tags.json`. Rules, schema and common problems: [CSV data pipeline](docs/architecture/csv_data_pipeline.md).
+Columns, rules and common problems: [CSV data pipeline](docs/architecture/csv_data_pipeline.md).
 
 ## Test
 
@@ -172,6 +170,7 @@ Questions and document passages are sent to Google Gemini. Google says it uses f
 ## Known limitations
 
 - The inspection reduces risk; it does not prove that a file is safe. The check for hidden instructions looks for known wording and can miss new attacks.
+- Answers and recommendations were evaluated only with the supplied documents and catalogue.
 - Recommendations use catalogue data only. They are not a site, safety or procurement assessment.
 - Automatic checks cannot prove that every sentence is a faithful paraphrase. Check the cited page.
 - **When Gemini is busy,** the backup model takes over, and one request waits at most about 45 seconds. If both fail and the same question was answered before from the same documents, that answer is shown with its date. Otherwise the user can try again. Searching the documents needs the embedding model, which has no backup.

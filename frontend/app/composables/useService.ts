@@ -13,6 +13,12 @@ export function useService() {
   return service
 }
 
+/** After the catalogue changed, so that its examples and purposes are loaded again. */
+export function forgetService() {
+  useState<ServiceInfo | null>('service').value = null
+  useState('service-asked').value = false
+}
+
 /** "26 Disember 2026" or "26 December 2026" */
 export function useDates() {
   const { lang } = useLanguage()

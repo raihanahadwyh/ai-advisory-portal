@@ -1,6 +1,6 @@
 <script setup lang="ts">
 export type IconName =
-  | 'home' | 'question' | 'solution' | 'documents' | 'log' | 'arrow' | 'send' | 'close' | 'menu' | 'sun' | 'moon' | 'stop' | 'upload' | 'external'
+  | 'home' | 'question' | 'solution' | 'documents' | 'catalogue' | 'log' | 'arrow' | 'send' | 'close' | 'menu' | 'sun' | 'moon' | 'stop' | 'upload' | 'external'
   | 'check' | 'cross' | 'unknown' | 'edit' | 'print'
   | 'eye' | 'eye-off'
   | 'delivery' | 'reception' | 'kiosk' | 'security' | 'inspection' | 'cleaning' | 'software' | 'telepresence' | 'drone' | 'education'
@@ -12,6 +12,7 @@ const paths: Record<IconName, string> = {
   question: 'M4 5h16v11H11l-5 4v-4H4zM8.5 9h7M8.5 12h4.5',
   solution: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 20 20M8 10.5l2 2 3.5-4',
   documents: 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5',
+  catalogue: 'M4 7.500 12 3l8 4.500v9L12 21l-8-4.500zM4 7.500l8 4.500 8-4.500M12 12v9',
   log: 'M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11',
   arrow: 'M4 12h15M13 6l6 6-6 6',
   send: 'M12 20V5M6 11l6-6 6 6',

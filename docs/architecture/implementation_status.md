@@ -22,7 +22,7 @@
 
 ## Test evidence
 
-705 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
+731 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
 
 | Document | Pages | PDF text | OCR | No text | Printed page |
 |---|---:|---:|---:|---:|---|
@@ -37,9 +37,23 @@ Failure checks run by hand on the foundation version: duplicate file, upload can
 
 ## Evaluation with Gemini
 
-All runs: 26 December 2026, `gemini-3.5-flash-lite`, `gemini-embedding-2`, 583 passages.
+Runs 1 to 3: 26 December 2026. Latest run: 30 December 2026, with the newer copies of the PDFs. All with `gemini-3.5-flash-lite` and `gemini-embedding-2`.
 
-### Document questions
+### Latest runs, 30 December
+
+**Document questions: 32 of 33 passed, and the last one was a fault of the test.** Outcome 33/33, language 33/33, an expected page retrieved 23/23, an expected page cited 22/23.
+
+- `ok-privacy-ms`: the answer cites PDF page 91 of the JDN guideline, which was not on the expected list. A person has now read that page and confirmed that it supports the answer, so it was added.
+- `productivity-ms` had failed earlier that day: the target (30% by 2030) is on page 11 of MyDIGITAL, but the search did not find the page. It lists about twenty targets, so its meaning is not close to a question about one of them. The search now also adds up to three passages that share the most words with the question. The case then passed twice.
+
+Reading the answers showed two things that the checks do not measure:
+
+- Many answers called the other language version of MyDIGITAL "a different answer". Code now removes this note when two documents have the same number of pages and different languages. Not yet seen with Gemini.
+- `jdn-risk-ms` described two of the four risk categories and said that it did not find the others, although the guideline has them. **Open.** A list that is spread over many pages can be incomplete.
+
+**Recommendations: 37 of 38 passed.** The first product was right 29/29. In `substation-en`, "check temperatures" was shown as not stated, although the catalogue says "thermal". These words are now linked, and the case passed when run again.
+
+### Document questions, earlier runs
 
 | Check | Run 1 (prompt .1) | Run 2 (prompt .2) | Run 3 (prompt .3) | Target |
 |---|---:|---:|---:|---:|
@@ -54,11 +68,11 @@ Between runs, the screening prompt was widened for the two misses, so passing th
 
 **Reading the answers.** The AI assistant compared every sentence of run 2 with its cited page. All were supported except one poor translation ("deployers" as "pengguna", meaning users). The prompt was corrected, and run 3 used the right term. This was not an independent review; a person still needs to check a sample.
 
-**Run 3.** The one miss is on personal data protection. The answer cites PDF page 91 of the JDN guideline, which supports all three sentences, but that page was not on the expected list. The list looks incomplete rather than the answer wrong. It is unchanged until a person confirms this.
+**Run 3.** The one miss is on personal data protection. The answer cites PDF page 91 of the JDN guideline, which supports all three sentences, but that page was not on the expected list. The list looks incomplete rather than the answer wrong. A person confirmed this on 30 December.
 
 Reading run 3 also found one wrong sentence that passed every check: it called "Kebolehpercayaan dan Ketahanan" two principles, when it is one. The prompt allowed six statements at most, so seven principles had to be merged. The limit is now twelve, with one item for each statement (version .4). **Not yet rerun.**
 
-### Recommendations
+### Recommendations, earlier runs
 
 | Check | Run 1 (25 needs) | Run 2 (28 needs) |
 |---|---:|---:|
@@ -80,7 +94,7 @@ Tested on 28 December in Chromium against the real backend, with the real ClamAV
 | Check | Result |
 |---|---|
 | End-to-end browser checks, both roles, final version | 257 of 257 |
-| Backend tests, final version | 705 of 705 |
+| Backend tests, final version | 731 of 731 |
 | Accessibility scan (axe-core, WCAG 2.2 AA rules), light and dark | No violations on 24 views in each theme |
 | Sideways scrolling at 1366, 768, 393, 360 and 320 pixels | None on 14 pages and states |
 | ClamAV with the portal's own settings | All four official PDFs scanned, the largest in 9 seconds. A test virus in a compressed attachment was found. A limit set too low kept the file in quarantine |
@@ -140,10 +154,9 @@ Implemented and tested in Chromium on 27 December, against the real backend with
 - Pages with diagrams or several columns can have text in the wrong order.
 - "No text" pages are blanks, or covers whose OCR was too poor to keep.
 - Printed numbers are unknown for front matter and other pages outside the numbered range.
-- The interface is in English only.
 
 ## Outstanding
 
-1. Rerun both evaluations with the latest version.
+1. Look at the note about other documents once more with Gemini.
 2. **You:** review sample answers, the product tags and the security note.
 3. Clean-machine run from the README, video, GitHub, submission.

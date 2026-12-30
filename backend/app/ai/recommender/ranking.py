@@ -14,19 +14,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.ai.recommender.catalogue import NeedTag, Product
+from app.ai.recommender.catalogue import Product
 from app.ai.recommender.description import describes
+from app.ai.recommender.purposes import current
 
 TOP = 3
 SOFTWARE = "Software"  # the catalogue's category. It has no load, battery or lift use
-
-# Where to look next for the purposes that have fewer than two related products in product_tags.json.
-NEARBY = {
-    NeedTag.EQUIPMENT_INSPECTION: {NeedTag.OUTDOOR_PATROL},  # it also has a thermal camera
-    NeedTag.REMOTE_CONSULTATION: {NeedTag.SELF_SERVICE_INFORMATION},
-    NeedTag.DOCUMENT_DIGITISATION: {NeedTag.QUEUE_MANAGEMENT, NeedTag.SELF_SERVICE_INFORMATION},
-    NeedTag.EDUCATION: {NeedTag.SELF_SERVICE_INFORMATION, NeedTag.VIRTUAL_ASSISTANT},
-}
 
 
 class Requirement(StrEnum):
@@ -56,7 +49,7 @@ class MatchClass(StrEnum):
 class Conditions(BaseModel):
     """What the user asked for. None or empty means not stated, and is never assumed."""
 
-    tags: list[NeedTag] = []
+    tags: list[str] = []
     any_purpose: bool = False  # the tags are readings of one broad need, so one is enough
     setting: Literal["indoor", "outdoor"] | None = None
     min_payload_kg: float | None = None
@@ -99,7 +92,7 @@ class Criterion:
 
     requirement: Requirement
     result: Result
-    tags: tuple[NeedTag, ...] = ()  # for a purpose
+    tags: tuple[str, ...] = ()  # for a purpose
     phrase: str = ""  # for an unsupported condition
     preferred: bool = False
 
@@ -166,8 +159,8 @@ def rank(products: list[Product], needs: Needs, weights: Weights | None = None) 
     return matches
 
 
-def distance(product: Product, tags: list[NeedTag]) -> int:
-    asked, near = set(tags), {n for t in tags for n in NEARBY.get(t, ())}
+def distance(product: Product, tags: list[str]) -> int:
+    asked, near = set(tags), {n for t in tags for n in current().near(t)}
     made_for = set(product.primary_tags)
     return 0 if asked & made_for else 1 if asked & set(product.related_tags) else 2 if near & made_for else 3
 
@@ -196,9 +189,10 @@ def check(product: Product, needs: Needs) -> list[Criterion]:
 def _conditions(product: Product, needs: Needs) -> dict[Requirement, Result]:
     results = {}
     if needs.setting:
-        # The catalogue says "Cloud/On-premise" for software, so indoor or outdoor is not stated.
-        listed = product.setting.lower()
-        results[Requirement.SETTING] = Result.UNKNOWN if "cloud" in listed else _known(needs.setting in listed)
+        # Other words, such as "Cloud/On-premise" for software, do not say indoor or outdoor.
+        listed = (product.setting or "").lower()
+        stated = "indoor" in listed or "outdoor" in listed
+        results[Requirement.SETTING] = _known(needs.setting in listed if stated else None)
     if needs.min_payload_kg:
         results[Requirement.PAYLOAD] = _known(_at_least(product.payload_kg, needs.min_payload_kg))
     if needs.min_runtime_hours:

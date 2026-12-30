@@ -15,10 +15,10 @@ const groups = computed(() => {
   const p = product.value
   if (!p) return []
   const missing = t('not.provided')
-  const spoken = p.languages?.map((code) => t(`lang.${code as 'BM' | 'EN' | 'ZH' | 'TA'}`)).join(', ') ?? missing
+  const spoken = p.languages?.map((code) => (['BM', 'EN', 'ZH', 'TA'].includes(code) ? t(`lang.${code as 'BM' | 'EN' | 'ZH' | 'TA'}`) : code)).join(', ') ?? missing
   return [
     { name: t('facts.spec'), facts: [
-      [t('facts.use'), words.use(p)], [t('facts.setting'), words.setting(p.setting)],
+      [t('facts.use'), words.use(p)], [t('facts.setting'), p.setting ? words.setting(p.setting) : missing],
       // Software carries nothing, has no battery and does not use lifts.
       ...(p.category === 'Software' ? [] : [
         [t('facts.payload'), p.payload_kg === null ? missing : p.payload_kg ? `${p.payload_kg} kg` : t('facts.payload.none')], [t('facts.runtime'), p.runtime_hours === null ? missing : t('facts.hours', { n: p.runtime_hours })], [t('facts.lift'), p.lift === null ? missing : t(p.lift ? 'yes' : 'no')],
@@ -40,7 +40,7 @@ const groups = computed(() => {
       <header>
         <div class="title">
           <ProductPicture :category="product.category" />
-          <div><h2 id="details-title">{{ product.name }}</h2><p class="muted">{{ words.category(product.category) }}, {{ product.id }}</p></div>
+          <div><h2 id="details-title">{{ product.name }}</h2><p class="muted">{{ words.category(product) }}, {{ product.id }}</p></div>
         </div>
         <form method="dialog"><button class="icon" :aria-label="t('close')"><AppIcon name="close" /></button></form>
       </header>

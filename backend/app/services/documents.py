@@ -50,7 +50,7 @@ def store_upload(
     """Save the file into quarantine. It is not opened here: only its size, name and first bytes are checked.
 
     The caller has confirmed that it is open (Terbuka). With only_official, nobody was asked, so anything except the
-    four official documents is refused.
+    documents in official_documents.json is refused.
     """
     settings = get_settings()
     filename = Path(filename.replace("\\", "/")).name[:255]
@@ -68,7 +68,11 @@ def store_upload(
             raise AppError(409, "duplicate", f'It is already stored as "{duplicate.name}".', title=duplicate.name)
         known = official_details(digest)
         if only_official and not known:
-            raise AppError(422, "not_confirmed_open", "not an official document. Upload it in the portal instead.")
+            raise AppError(
+                422,
+                "not_confirmed_open",
+                "nobody confirmed that it is open. Upload it in the portal, or add --all-open.",
+            )
         document = Document(
             name=(name or "").strip()[:200] or name_from_filename(filename),
             original_filename=filename,
@@ -99,7 +103,7 @@ def store_upload(
 
 
 def official_details(sha256: str) -> dict[str, str]:
-    """Issuer, version and classification of the four official PDFs, recognised by their content."""
+    """Details of the documents supplied with the assessment, recognised by their content. Empty for any other."""
     path = get_settings().official_documents_file
     if not path.is_file():
         return {}
@@ -153,6 +157,14 @@ def _claim(db: Session, document_id: int, old: DocumentStatus, new: DocumentStat
     db.commit()
     db.expire_all()
     return bool(claimed)
+
+
+def name_known_copies(db: Session) -> None:
+    """Fills in the issuer and year of a document that is recognised only since the last update."""
+    for document in db.scalars(select(Document).where(Document.issuer.is_(None), Document.version.is_(None))):
+        if known := official_details(document.sha256):
+            document.issuer, document.version = known["issuer"], known["version"]
+    db.commit()
 
 
 def _add_official_details(document: Document) -> None:

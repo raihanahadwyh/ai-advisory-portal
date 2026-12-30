@@ -11,6 +11,7 @@ export interface ServiceInfo {
   max_pages: number
   products: number
   categories: Record<string, number>
+  examples: Text[]
   catalogue_loaded_on: string | null
   purposes: { key: string; ms: string; en: string }[]
 }
@@ -101,11 +102,13 @@ export interface Product {
   // null: the catalogue does not say
   lead_time_weeks: number | null
   use_case: string
-  setting: string
+  setting: string | null
   payload_kg: number | null
   runtime_hours: number | null
   lift: boolean | null
   languages: string[] | null
+  use_case_ms: string | null
+  category_ms: string | null
 }
 export interface Requirement { key: string; tags: string[]; label: string; state: 'stated' | 'preferred' | 'assumed'; basis: string | null }
 export interface Recommendation {
@@ -140,4 +143,36 @@ export interface LogEntry {
   latency_ms: number
   helpful: boolean | null
   review: 'open' | 'resolved' | null
+}
+
+export interface Text { en: string; ms: string }
+export interface SearchableDocument extends DocumentRef { example: Text | null }
+
+export interface CatalogueCheck {
+  filename: string
+  verdict: 'READY' | 'NEEDS APPROVAL' | 'REJECTED'
+  rows: number
+  rows_valid: number
+  missing_values: number
+  duplicates: number
+  errors: number
+  warnings: number
+  corrected: number
+  issues: { level: 'error' | 'warning' | 'corrected'; code: string; row: number | null; column: string | null; original: string | null; problem: Text; action: Text }[]
+}
+export interface CatalogueDraft {
+  id: number
+  check: CatalogueCheck
+  ready_products: number
+  new_products: { row: number; id: string; name: string; use_case: string; suggested: string | null }[]
+  purposes: ({ key: string } & Text)[]
+  suggestions: 'complete' | 'partial' | 'failed' | null
+}
+export interface Catalogue {
+  filename: string | null
+  loaded_on: string | null
+  approved_by: string | null
+  products: { id: string; name: string; category: string; category_ms: string | null; use_case: string; use_case_ms: string | null; purposes: Text[] }[]
+  draft: CatalogueDraft | null
+  rejected: CatalogueCheck | null
 }

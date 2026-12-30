@@ -24,3 +24,4 @@
 | [0020](0020-notice-before-use.md) | A notice before the first use | Yes |
 | [0021](0021-when-the-ai-service-is-busy.md) | Backup model, one time limit, earlier results | Yes |
 | [0022](0022-checked-catalogue-imports.md) | A catalogue is checked before it is used | Yes |
+| [0023](0023-any-document-any-catalogue.md) | Any document and any catalogue | Yes; replaces part of 0022 |

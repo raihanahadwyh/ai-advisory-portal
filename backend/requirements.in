@@ -12,5 +12,7 @@ pyjwt
 pypdfium2
 pillow
 google-genai
+httpx
+httpx2
 langgraph
 pikepdf
