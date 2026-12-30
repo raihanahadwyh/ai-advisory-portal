@@ -100,7 +100,10 @@ node .output/server/index.mjs      # http://localhost:3000
 
 The PDFs are not in this repository because they are marked "all rights reserved". Use the files from the assessment email.
 
-**One command:** copy the PDFs into `data/documents`, then run the command below in a second terminal, in the same folder. Copying alone does nothing: the folder is only read when you run it.
+**With one command:**
+
+1. Copy the PDFs into `data/documents`. **They do not appear in the portal yet.** The folder is only read by the next command.
+2. Run this in a second terminal, in the same folder:
 
 ```bash
 docker compose exec backend python -m app.cli index
@@ -110,7 +113,7 @@ docker compose exec backend python -m app.cli index
 
 The command waits for the malware scanner, then inspects and indexes each file. Indexing takes about 10 minutes, because it is paced to stay within the free per-minute limit. If it stops at a limit, run it again later and it continues.
 
-**Free-tier limits.** The defaults were chosen to fit figures reported for late 2026: 500 Flash-Lite requests and 1,000 embeddings a day. Indexing uses 583 embeddings. Each question uses three Flash-Lite requests (screen, answer, check) and one embedding. A need uses two, and changing its requirements uses none. Set `VERIFY_ANSWERS=false` to save the third request. Check your own limits in Google AI Studio.
+**Free-tier limits.** The defaults were chosen to fit figures reported for late 2026: 500 Flash-Lite requests and 1,000 embeddings a day. Indexing uses about 580 embeddings. Each question uses three Flash-Lite requests (screen, answer, check) and one embedding. A need uses two, and changing its requirements uses none. Set `VERIFY_ANSWERS=false` to save the third request. Check your own limits in Google AI Studio.
 
 ## Use your own documents and catalogue
 
