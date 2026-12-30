@@ -27,9 +27,15 @@ The browser only talks to the Nuxt server. FastAPI checks permissions on every r
 
 You need Docker with Compose, about 6 GB of memory for Docker (the malware scanner uses most of it), and a free Gemini API key from https://aistudio.google.com/apikey.
 
-1. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`. Nothing else has to change on your own computer.
-2. Run `docker compose up --build`.
-3. Open http://localhost:3000 (or the `PORTAL_PORT` you set) . Choose **Log masuk** (Log in) and use an account below. The notice appears once for each account. The BM | EN switch is at the top.
+1. Get the code:
+
+   ```bash
+   git clone https://github.com/raihanahadwyh/ai-advisory-portal.git
+   cd ai-advisory-portal
+   ```
+2. Copy `.env.example` to `.env` and set `GEMINI_API_KEY`. Nothing else has to change on your own computer.
+3. Run `docker compose up --build`. The first time takes several minutes.
+4. Open http://localhost:3000 (or the `PORTAL_PORT` you set). Choose **Log masuk** (Log in) and use an account below. The notice appears once for each account. The BM | EN switch is at the top.
 
 ### Accounts
 
@@ -94,7 +100,7 @@ node .output/server/index.mjs      # http://localhost:3000
 
 The PDFs are not in this repository because they are marked "all rights reserved". Use the files from the assessment email.
 
-**One command:** copy the PDFs into `data/documents`, then run the command below. Copying alone does nothing: the folder is only read when you run it.
+**One command:** copy the PDFs into `data/documents`, then run the command below in a second terminal, in the same folder. Copying alone does nothing: the folder is only read when you run it.
 
 ```bash
 docker compose exec backend python -m app.cli index

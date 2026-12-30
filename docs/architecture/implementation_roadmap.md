@@ -50,7 +50,6 @@ No build work. Assessment and planning moved to Day 2.
 | Upload endpoint and per-page extraction | R01, R06 | Schema |
 | Tests for login, roles and extraction. Done | R01, R13, R14 | Above |
 | First Docker Compose run on your machine. Done | R22 | Docker |
-| Challenges and interview record started; updated every day from here | R19 | - |
 
 **Deliverable:** both roles can log in; a PDF uploads and its pages are extracted.
 
