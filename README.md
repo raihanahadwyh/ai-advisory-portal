@@ -6,9 +6,9 @@ A portal for a fictional Malaysian agency, Agensi Teknologi Awam (ATA). After lo
 
 ## Demo video
 
-[![Watch the demo video](docs/demo/demo-video.jpg)](docs/demo/demo-video.mp4)
+https://github.com/user-attachments/assets/87f4e6d0-7895-47ae-94b3-6190fffa8be3
 
-**[Watch the demo video](docs/demo/demo-video.mp4)** (4 minutes, 18 MB, music and captions, no voice). If GitHub does not play it, choose **Download raw file**.
+Full quality: [download the video](docs/demo/demo-video.mp4) (4 minutes, 18 MB). It has music and captions, but no voice.
 
 | Time | What it shows |
 |---|---|
