@@ -17,7 +17,7 @@ from app.core.privacy import mask_identifiers
 from app.database.models import Document, DocumentChunk, DocumentPage, QueryLog
 from app.main import app
 from app.services import documents as service
-from app.services.questions import is_translation
+from app.services.questions import is_translation, other_answers
 from tests.conftest import sign_in
 from tests.fakes import FakeEmbedder, FakeLlm, draft
 from tests.pdfs import make_pdf
@@ -454,6 +454,13 @@ def test_a_translation_is_recognised(pages, texts, expected):
     first, second = (Document(id=n, page_count=count) for n, count in enumerate(pages))
     evidence = [Evidence(n, n, "", 1, 1, text, 0.9) for n, text in enumerate(texts)]
     assert is_translation(first, second, evidence) is expected
+
+
+def test_naming_every_other_document_is_not_believed():
+    """The bug: a question about leave said that four documents about AI and the economy gave a different answer."""
+    cited, *others = (Document(id=n, page_count=n) for n in range(5))
+    assert other_answers(others, [cited], []) == []
+    assert other_answers(others[:2], [cited], []) == others[:2]
 
 
 def test_a_translation_is_not_called_a_different_answer(indexed, monkeypatch):

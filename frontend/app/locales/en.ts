@@ -253,7 +253,7 @@ export const en = {
   'ask.version': 'version {v}',
   'ask.missing': 'No evidence was found for:',
   'ask.missing.note': 'This does not mean the information does not exist. It may be in a document that has not been added.',
-  'ask.separate': 'Another document gives its own, different answer: {names}. The portal cannot decide which one takes precedence.',
+  'ask.separate': 'Another document may answer this differently: {names}. The portal cannot decide which one takes precedence.',
   'ask.compare': 'Compare',
   'ask.compare.title': 'The same question, one document at a time',
   'ask.unverified': 'The second check of this answer could not run. Read the passages carefully.',

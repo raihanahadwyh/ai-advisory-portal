@@ -18,6 +18,7 @@ from app.services import saved
 from app.services.documents import readable_documents
 from app.services.query_log import check_rate, logged_request
 
+MOST_OTHERS = 2  # the page compares at most three documents
 TRANSLATION_PAGES = 20  # below this, two documents often have the same number of pages by chance
 
 
@@ -94,6 +95,16 @@ def is_translation(first: Document, second: Document, evidence: list[Evidence]) 
     return None not in spoken and spoken[0] != spoken[1]
 
 
+def other_answers(others: list[Document], cited: list[Document], evidence: list[Evidence]) -> list[Document]:
+    """The documents that may answer differently, as the model reported them, without the reports known to be wrong.
+
+    The model sometimes names every document it was given, also those that do not answer the question at all.
+    """
+    if len(others) > MOST_OTHERS:
+        return []
+    return [d for d in others if not any(is_translation(d, c, evidence) for c in cited)]
+
+
 def to_answer(state: QaState, documents: list[Document]) -> AnswerOut:
     """Number the cited pages in reading order. Pages come from the database, never from the model."""
     by_id = {d.id: d for d in documents}
@@ -134,7 +145,7 @@ def to_answer(state: QaState, documents: list[Document]) -> AnswerOut:
     ]
     cited = [by_id[i] for i in dict.fromkeys(c.document_id for c in citations)]
     others = [by_id[i] for i in state.get("separate", []) if statements]
-    separate = [d for d in others if not any(is_translation(d, c, state["evidence"]) for c in cited)]
+    separate = other_answers(others, cited, state.get("evidence", []))
     return AnswerOut(
         status=state["status"],
         language=state["language"],

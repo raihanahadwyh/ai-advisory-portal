@@ -22,7 +22,7 @@
 
 ## Test evidence
 
-731 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
+732 automated tests pass on Python 3.13 and PostgreSQL 16, including four that read the official PDFs and one that uses a running ClamAV 1.5.5.
 
 | Document | Pages | PDF text | OCR | No text | Printed page |
 |---|---:|---:|---:|---:|---|
@@ -48,7 +48,7 @@ Runs 1 to 3: 26 December 2026. Latest run: 30 December 2026, with the newer copi
 
 Reading the answers showed two things that the checks do not measure:
 
-- Many answers called the other language version of MyDIGITAL "a different answer". Code now removes this note when two documents have the same number of pages and different languages. Not yet seen with Gemini.
+- Many answers called the other language version of MyDIGITAL "a different answer". Code now removes this note when two documents have the same number of pages and different languages. It worked in the next run with Gemini. On 31 December, a question about leave named all four other documents, although none of them mentions leave. The note is now left out when more than two are named, and it says "may answer differently", because no check proves it.
 - `jdn-risk-ms` described two of the four risk categories and said that it did not find the others, although the guideline has them. **Open.** A list that is spread over many pages can be incomplete.
 
 **Recommendations: 37 of 38 passed.** The first product was right 29/29. In `substation-en`, "check temperatures" was shown as not stated, although the catalogue says "thermal". These words are now linked, and the case passed when run again.
@@ -94,7 +94,7 @@ Tested on 28 December in Chromium against the real backend, with the real ClamAV
 | Check | Result |
 |---|---|
 | End-to-end browser checks, both roles, final version | 257 of 257 |
-| Backend tests, final version | 731 of 731 |
+| Backend tests, final version | 732 of 732 |
 | Accessibility scan (axe-core, WCAG 2.2 AA rules), light and dark | No violations on 24 views in each theme |
 | Sideways scrolling at 1366, 768, 393, 360 and 320 pixels | None on 14 pages and states |
 | ClamAV with the portal's own settings | All four official PDFs scanned, the largest in 9 seconds. A test virus in a compressed attachment was found. A limit set too low kept the file in quarantine |

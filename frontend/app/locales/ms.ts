@@ -248,7 +248,7 @@ export const ms: Record<TextKey, string> = {
   'ask.version': 'versi {v}',
   'ask.missing': 'Tiada bukti ditemui untuk:',
   'ask.missing.note': 'Ini tidak bermakna maklumat itu tidak wujud. Mungkin ia terdapat dalam dokumen yang belum ditambah.',
-  'ask.separate': 'Dokumen lain memberikan jawapannya sendiri yang berbeza: {names}. Portal tidak dapat menentukan yang mana perlu didahulukan.',
+  'ask.separate': 'Dokumen lain mungkin memberikan jawapan yang berbeza: {names}. Portal tidak dapat menentukan yang mana perlu didahulukan.',
   'ask.compare': 'Bandingkan',
   'ask.compare.title': 'Soalan yang sama, satu dokumen pada satu masa',
   'ask.unverified': 'Semakan kedua bagi jawapan ini tidak dapat dijalankan. Baca petikan dengan teliti.',
