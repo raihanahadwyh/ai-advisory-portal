@@ -27,7 +27,10 @@ function grow() {
   if (!el) return
   const style = getComputedStyle(el)
   el.style.height = 'auto'
-  el.style.height = `${Math.min(el.scrollHeight, parseFloat(style.lineHeight) * LINES + parseFloat(style.paddingTop) * 2)}px`
+  const most = parseFloat(style.lineHeight) * LINES + parseFloat(style.paddingTop) * 2
+  el.style.height = `${Math.min(el.scrollHeight, most)}px`
+  // scrollHeight is a whole number, so at some zoom levels the box is a little too low and showed a scroll bar.
+  el.style.overflowY = el.scrollHeight > most + 1 ? 'auto' : 'hidden'
 }
 function measure() {
   const view = window.visualViewport
