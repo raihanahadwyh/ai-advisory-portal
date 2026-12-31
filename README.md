@@ -4,6 +4,23 @@ A portal for a fictional Malaysian agency, Agensi Teknologi Awam (ATA). After lo
 
 > **Status: complete for the assessment.** Both features work and have been evaluated on small question sets. Results and limits are in the [implementation status](docs/architecture/implementation_status.md).
 
+## Demo video
+
+[![Watch the demo video](docs/demo/demo-video.jpg)](docs/demo/demo-video.mp4)
+
+**[Watch the demo video](docs/demo/demo-video.mp4)** (4 minutes, 18 MB, music and captions, no voice). If GitHub does not play it, choose **Download raw file**.
+
+| Time | What it shows |
+|---|---|
+| 0:18 | Login as the Public user, and the notice |
+| 0:36 | Questions in Bahasa Melayu and English, with the quoted words and the PDF page |
+| 1:18 | A question without an answer in the documents, and a refused request |
+| 1:39 | Recommendations with reasons, a comparison, and one clarifying question |
+| 2:27 | Admin: a new document is checked, then used in an answer |
+| 3:00 | Admin: a new catalogue is checked, and the query log |
+
+All screens are real recordings of this portal. Waiting times are shortened.
+
 ## Architecture
 
 ```mermaid
